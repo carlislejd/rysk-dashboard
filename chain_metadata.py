@@ -82,6 +82,12 @@ def default_chain_id() -> int:
     return parse_chain_id(os.getenv("RYSK_DEFAULT_CHAIN_ID"), default=HYPEREVM_CHAIN_ID) or HYPEREVM_CHAIN_ID
 
 
+def require_supported_network(chain_id: Optional[int]) -> Optional[int]:
+    if chain_id is not None and chain_id not in CHAIN_METADATA:
+        raise ValueError("Unsupported Rysk network")
+    return chain_id
+
+
 def chain_meta(chain_id: Any) -> Dict[str, Any]:
     parsed = parse_chain_id(chain_id)
     if parsed in CHAIN_METADATA:

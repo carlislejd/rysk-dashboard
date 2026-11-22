@@ -1,21 +1,21 @@
-"""Anonymous, public-safe participant analytics.
-
-The database retains exact wallet attribution for audit and calculation, but
-this module deliberately never returns a wallet address or participant total.
-"""
+"""Participant analytics for anonymous research and the verified public trader directory."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from datetime import datetime, timezone
 import hashlib
 import hmac
+from itertools import islice
 import json
 import math
+import os
+from threading import Lock
 import time
 from typing import Any, Dict, List, Optional
 
 from analytics_services import SECONDS_PER_DAY, _add_row, _finish_aggregate, _new_aggregate
+from trader_positioning import PositionMix, VALID_OWNER, get_positioning
 
 
 MIN_SEGMENT_POPULATION = 20
@@ -45,8 +45,9 @@ def public_trader_identity(wallet: str, secret: str) -> Dict[str, str]:
     return {"trader_id": trader_id, "alias": f"Trader {trader_id[:8].upper()}"}
 
 
-def _month(timestamp: int) -> str:
-    return datetime.fromtimestamp(int(timestamp), timezone.utc).strftime("%Y-%m")
+def _month(timestamp: int) -> tuple:
+    date = datetime.fromtimestamp(int(timestamp), timezone.utc)
+    return date.year, date.month
 
 
 def _share(value: float, total: float) -> Optional[float]:
@@ -131,18 +132,17 @@ def _segment_row(
 
 
 def _leaderboard(
-    members: List[Dict[str, Any]], metric: str, total: float, alias_secret: Optional[str]
+    members: List[Dict[str, Any]], metric: str, total: float, identities_available: bool,
+    max_rows: Optional[int] = 10, minimum: int = MIN_SEGMENT_POPULATION,
 ) -> Dict[str, Any]:
-    if not alias_secret:
+    if not identities_available:
         return {"status": "unavailable", "rows": []}
-    if not members:
-        return {"status": "limited_history", "rows": []}
-    if len(members) < MIN_SEGMENT_POPULATION:
+    if len(members) < minimum:
         return {"status": "limited_history", "rows": []}
     ordered = sorted(
         members,
-        key=lambda member: (-member["metrics"][metric], member["alias"]),
-    )[:10]
+        key=lambda member: (-member["metrics"][metric], member["sort_key"]),
+    )[:max_rows]
     return {
         "status": "ready",
         "rows": [
@@ -154,6 +154,7 @@ def _leaderboard(
                 "premium": member["metrics"]["premium"],
                 "share_pct": _share(member["metrics"][metric], total),
                 "weighted_apr": member["metrics"]["weighted_apr"],
+                **member.get("rank_details", {}),
             }
             for rank, member in enumerate(ordered, start=1)
         ],
@@ -182,57 +183,91 @@ def _concentration(members: List[Dict[str, Any]], totals: Dict[str, Any]) -> Dic
     return {"status": "ready", "rows": rows}
 
 
-def get_participant_analytics(
-    conn, days: int = 365, chain_id: Optional[int] = None, alias_secret: Optional[str] = None
-) -> Dict[str, Any]:
-    """Build anonymous trader analytics from verified short-owner attribution.
+def _participant_snapshot(
+    conn, days: int = 365, chain_id: Optional[int] = None, alias_secret: Optional[str] = None,
+    *, directory=False,
+):
+    """Build trader analytics from verified short-owner attribution.
 
-    ``days=0`` reads all stored history. Exact identities are used only inside
-    this function and are never included in the returned dictionary.
+    The original participant endpoint omits wallets. Directory requests
+    publish validated EVM owners. ``days=0`` reads all stored history.
     """
     days = int(days or 0)
+    now = int(time.time())
     parts: List[str] = []
     params: List[Any] = []
+    if directory:
+        parts.append("t.created_at <= ?")
+        params.append(now)
     if days > 0:
         parts.append("t.created_at >= ?")
-        params.append(int(time.time()) - days * SECONDS_PER_DAY)
+        params.append(now - days * SECONDS_PER_DAY)
     if chain_id is not None:
         parts.append("t.chain_id = ?")
         params.append(chain_id)
     where = "WHERE " + " AND ".join(parts) if parts else ""
-    all_rows = [_safe_trade_row(dict(row)) for row in conn.execute(
+    cursor = conn.execute(
         f"""
         SELECT t.created_at,t.expiry,t.notional_f,t.premium_f,t.apr_f,t.is_put,t.outcome,
-               CASE WHEN w.status='verified_short_owner' THEN w.wallet END AS wallet
+               {"t.symbol," if directory else ""}
+               CASE WHEN w.status='verified_short_owner'
+                     {"AND " + VALID_OWNER if directory else ""}
+                    THEN w.wallet END AS wallet
         FROM trades t LEFT JOIN trade_wallets w
           ON t.chain_id=w.chain_id AND t.tx_hash=w.tx_hash
         {where}
-        ORDER BY t.created_at
         """,
         params,
-    ).fetchall()]
-
-    attributed_rows = [row for row in all_rows if row["wallet"]]
+    )
+    activity = PositionMix()
+    totals_aggregate = _new_aggregate()
+    total_trades = 0
+    observed_from = observed_through = None
     by_wallet: Dict[str, Dict[str, Any]] = {}
-    for row in attributed_rows:
+    for record in cursor:
+        row = _safe_trade_row(dict(record))
+        created = row["created_at"]
+        observed_from = created if observed_from is None else min(created, observed_from)
+        observed_through = created if observed_through is None else max(created, observed_through)
+        total_trades += 1
+        if not row["wallet"]:
+            continue
+        if directory:
+            activity.add(row)
+        _add_row(totals_aggregate, row)
         wallet = str(row["wallet"]).lower()
-        member = by_wallet.setdefault(wallet, {"aggregate": _new_aggregate(), "months": set()})
+        if wallet not in by_wallet:
+            by_wallet[wallet] = {"aggregate": _new_aggregate(), "months": set(), "last_trade_at": 0}
+        member = by_wallet[wallet]
         _add_row(member["aggregate"], row)
         member["months"].add(_month(row["created_at"]))
+        member["last_trade_at"] = max(member["last_trade_at"], row["created_at"])
 
+    positioning, open_amounts = None, {}
+    if directory:
+        positioning, open_amounts = get_positioning(conn, activity, now, chain_id)
     members = []
     for wallet, member in by_wallet.items():
         metrics = _finish_aggregate(member["aggregate"])
         identity = public_trader_identity(wallet, alias_secret) if alias_secret else None
-        members.append({
+        entry = {
             "alias": identity["alias"] if identity else None,
             "trader_id": identity["trader_id"] if identity else None,
+            "sort_key": wallet if directory else (identity or {}).get("trader_id"),
             "metrics": metrics,
             "months": member["months"],
-        })
-    totals_aggregate = _new_aggregate()
-    for row in attributed_rows:
-        _add_row(totals_aggregate, row)
+        }
+        if directory:
+            entry["rank_details"] = {
+                "wallet": wallet,
+                "trade_count": metrics["trade_count"],
+                "call_notional": metrics["call_notional"],
+                "put_notional": metrics["put_notional"],
+                "open_notional": open_amounts.get(wallet, 0.0),
+                "last_trade_at": int(member["last_trade_at"]),
+                "profile_url": "/traders/" + wallet,
+            }
+        members.append(entry)
     totals = _finish_aggregate(totals_aggregate)
 
     apr_members: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
@@ -261,11 +296,14 @@ def get_participant_analytics(
             activity_key = "multiple_months"
         activity_members[activity_key].append(member)
 
-    observed = [row["created_at"] for row in all_rows]
-    return {
+    identities_available = directory or bool(alias_secret)
+    minimum = 0 if directory else MIN_SEGMENT_POPULATION
+    notional_board = _leaderboard(members, "notional", totals["notional"], identities_available,
+                                  max_rows=None if directory else 10, minimum=minimum)
+    result = {
         "leaderboards": {
-            "notional": _leaderboard(members, "notional", totals["notional"], alias_secret),
-            "premium": _leaderboard(members, "premium", totals["premium"], alias_secret),
+            "notional": {**notional_board, "rows": notional_board["rows"][:10]},
+            "premium": _leaderboard(members, "premium", totals["premium"], identities_available, minimum=minimum),
         },
         "apr_segments": [
             _segment_row(key, label, apr_members[key], len(members), totals)
@@ -278,11 +316,11 @@ def get_participant_analytics(
         ],
         "concentration": _concentration(members, totals),
         "coverage": {
-            "total_trades": len(all_rows),
-            "attributed_trades": len(attributed_rows),
-            "coverage_pct": _share(len(attributed_rows), len(all_rows)) or 0.0,
-            "observed_from": datetime.fromtimestamp(min(observed), timezone.utc).isoformat() if observed else None,
-            "observed_through": datetime.fromtimestamp(max(observed), timezone.utc).isoformat() if observed else None,
+            "total_trades": total_trades,
+            "attributed_trades": totals["trade_count"],
+            "coverage_pct": _share(totals["trade_count"], total_trades) or 0.0,
+            "observed_from": datetime.fromtimestamp(observed_from, timezone.utc).isoformat() if observed_from is not None else None,
+            "observed_through": datetime.fromtimestamp(observed_through, timezone.utc).isoformat() if observed_through is not None else None,
             "last_refreshed": _safe_refresh_metadata(conn),
         },
         "filters": {"days": days, "chain_id": chain_id},
@@ -293,3 +331,69 @@ def get_participant_analytics(
             "concentration": "Concentration ranks notional and premium independently; percentile group sizes are rounded up to a whole trader.",
         },
     }
+    if directory:
+        result["totals"] = {key: totals[key] for key in (
+            "trade_count", "notional", "premium", "weighted_apr", "call_notional", "put_notional",
+        )}
+        result["positioning"] = positioning
+        result["methodology"].update({
+            "privacy": "Addresses are published only for receipt-verified short owners. Small cohort shares remain suppressed.",
+            "positioning": "Open strike notional includes verified, unexpired trades with no recorded outcome on the selected chain, across all entry dates.",
+            "rankings": "Rankings cover all verified owners with entries in the selected window. Shares use the full verified window, including when searching.",
+        })
+    return result, notional_board["rows"]
+
+
+# Cache the public snapshot, never a query or profile response. Each worker
+# retains at most six chain/window snapshots for up to 30 seconds.
+_directory_cache = OrderedDict()
+_cache_lock = Lock()
+_CACHE_TTL = 30
+
+
+def _directory_snapshot(conn, days, chain_id, alias_secret):
+    db_path = next((row[2] for row in conn.execute("PRAGMA database_list") if row[1] == "main"), "")
+    if not db_path:  # In-memory databases have no stable identity across connections.
+        return _participant_snapshot(conn, days, chain_id, alias_secret, directory=True)
+    stat = os.stat(db_path)
+    key = (db_path, stat.st_dev, stat.st_ino, days, chain_id, alias_secret)
+    with _cache_lock:
+        cached = _directory_cache.get(key)
+        if cached is not None and time.monotonic() < cached[0]:
+            _directory_cache.move_to_end(key)
+            return cached[1]
+        snapshot = _participant_snapshot(conn, days, chain_id, alias_secret, directory=True)
+        _directory_cache[key] = (time.monotonic() + _CACHE_TTL, snapshot)
+        _directory_cache.move_to_end(key)
+        if len(_directory_cache) > 6:
+            _directory_cache.popitem(last=False)
+        return snapshot
+
+
+def get_participant_analytics(
+    conn, days: int = 365, chain_id: Optional[int] = None, alias_secret: Optional[str] = None,
+    *, ranking: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    if ranking is None:
+        summary, _ = _participant_snapshot(conn, days, chain_id, alias_secret)
+        return summary
+
+    summary, rows = _directory_snapshot(conn, days, chain_id, alias_secret)
+    metric = ranking["sort"]
+    if metric != "notional":
+        rows = sorted(rows, key=lambda row: (-row[metric], row["wallet"]))
+    query = ranking["q"].casefold()
+    matches = (
+        (rank, row) for rank, row in enumerate(rows, 1)
+        if query in row["wallet"] or query in (row["alias"] or "").casefold()
+        or query in (row["trader_id"] or "")
+    )
+    limit = ranking["limit"]
+    start = (ranking["page"] - 1) * limit
+    selected = list(islice(matches, start, start + limit + 1))
+    page = [
+        {**row, "rank": rank, "share_pct": _share(row[metric], summary["totals"][metric])}
+        for rank, row in selected[:limit]
+    ]
+    board = {**ranking, "status": "ready", "has_next": len(selected) > limit, "rows": page}
+    return {**summary, "leaderboard": board}

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Traders · Rysk Intelligence</title>
+    <meta name="description" content="Explore verified Rysk option sellers, compare call and put positioning, and inspect ranked trader histories.">
+    {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/traders.css') }}">
+</head>
+<body data-page="traders">
+{% set page = 'traders' %}{% set page_label = 'Traders' %}
+{% set jumps = [('positioning', 'Positioning'), ('leaderboard', 'Leaderboard'), ('participation', 'Participation'), ('act-retention', 'Wallet retention')] %}
+    <div class="app-shell">
+        {% include 'partials/sidebar.html' %}
+        <main id="workspace" tabindex="-1" class="container app-main traders-workspace">
+            <header>
+                {% include 'partials/topbar.html' %}
+                <div class="page-intro">
+                    <div><h1>Trader <em>intelligence</em></h1>
+                        <p class="page-description">Follow Rysk option sellers from their call and put exposure to the trades behind each rank.</p>
+                    </div>
+                    <a class="td-agent-link" id="directory-agent-link" href="/docs?task=traders#connect-agent"><span data-icon="code" aria-hidden="true"></span>Connect your agent</a>
+                </div>
+            </header>
+            <nav class="td-local-nav" aria-label="Trader sections"><a href="#positioning">Positioning</a><a href="#leaderboard">Leaderboard</a><a href="#market-comparison">Market comparison</a></nav>
+            <div class="td-controls">
+                <div class="td-filter"><span id="td-window-label">Activity window</span><div class="tabs" role="group" aria-labelledby="td-window-label" id="td-window">
+                    <button type="button" class="tab-button" data-days="30">30d</button><button type="button" class="tab-button" data-days="90">90d</button><button type="button" class="tab-button active" data-days="365">1y</button><button type="button" class="tab-button" data-days="0">All</button>
+                </div></div>
+                <label class="td-filter" for="td-chain">Network <select id="td-chain" class="td-select"><option value="all">All networks</option><option value="hyperevm">HyperEVM</option><option value="ethereum">Ethereum</option></select></label>
+                {% include 'partials/trader_share.html' %}
+                <span id="td-observed" class="td-observed"></span>
+            </div>
+            <div id="td-error" class="td-error" hidden><span role="status">Trader data is unavailable.</span><button type="button" class="td-button" id="td-retry">Try again</button></div>
+
+            <section id="positioning" class="td-section" aria-labelledby="td-position-heading">
+                <div class="td-heading-row">
+                    <h2 id="td-position-heading">Seller positioning</h2>
+                    <div class="tabs" id="td-lens" role="group" aria-label="Positioning measure"><button type="button" class="tab-button active" data-lens="activity">Executed in window</button><button type="button" class="tab-button" data-lens="open">Open now</button></div>
+                </div>
+                <div class="td-position-grid">
+                    <div class="td-position-main">
+                        <div class="td-card-heading"><h3 id="td-mix-title">Call / put mix</h3><span id="td-asset-label">All assets</span></div>
+                        <div id="td-mix" class="td-mix" aria-live="polite"><p class="td-placeholder">Reading verified executions…</p></div>
+                        <p class="td-position-note" id="td-lens-note">Share of strike notional written by verified sellers.</p>
+                    </div>
+                    <div class="td-panel td-asset-panel">
+                        <div class="td-card-heading"><h3>By asset</h3><span>Strike notional</span></div>
+                        <div id="td-assets" class="td-asset-list"><p class="td-placeholder">Loading assets…</p></div>
+                        <button id="td-more-assets" class="td-text-button" type="button" aria-expanded="false" aria-controls="td-assets" hidden></button>
+                    </div>
+                </div>
+                <dl id="td-totals" class="td-totals">
+                    <div><dt>Traded notional</dt><dd>—</dd></div><div><dt>Premium at entry</dt><dd>—</dd></div><div><dt>Verified executions</dt><dd>—</dd></div><div><dt>Open notional</dt><dd>—</dd></div>
+                </dl>
+            </section>
+
+            <section id="leaderboard" class="td-section td-panel td-board" aria-labelledby="td-ranking-heading">
+                <div class="td-board-head"><div><h2 id="td-ranking-heading">Trader leaderboard</h2><p>Rank verified sellers by their recorded activity. Select a wallet to inspect its exposure and executions.</p></div></div>
+                <div class="td-board-tools">
+                    <label for="td-search" class="td-search"><span data-icon="search" aria-hidden="true"></span><input id="td-search" type="search" aria-label="Find a trader" placeholder="Search wallet or alias…" maxlength="80" autocomplete="off" spellcheck="false"></label>
+                    <label class="td-filter" for="td-sort">Rank by <select class="td-select" id="td-sort"><option value="notional">Traded notional</option><option value="premium">Premium</option><option value="trade_count">Executions</option></select></label>
+                </div>
+                <div class="td-table-scroll" tabindex="0" role="region" aria-label="Trader rankings">
+                    <table class="td-rank-table">
+                        <thead><tr id="td-columns"><th scope="col">Rank</th><th scope="col">Trader</th><th scope="col" data-sort-col="notional">Traded notional</th><th scope="col" data-sort-col="premium">Premium</th><th scope="col">Calls / puts</th><th scope="col" data-sort-col="trade_count">Executions</th><th scope="col">Entry APR</th><th scope="col">Open notional</th></tr></thead>
+                        <tbody id="td-ranks"><tr><td colspan="8" class="td-table-message">Loading verified traders…</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="td-board-footer"><span id="td-rank-status" role="status"></span><div class="td-pager"><button id="td-prev" type="button" class="td-button" disabled>Previous</button><button id="td-next" type="button" class="td-button" disabled>Next</button></div></div>
+            </section>
+
+            {% include 'partials/market_comparison.html' %}
+
+            <section id="participation" class="td-section" aria-labelledby="td-participation-heading">
+                <div class="td-heading-row"><h2 id="td-participation-heading">Participation</h2></div>
+                <div class="td-participation-grid">
+                    <div class="td-panel td-breakdown"><div class="td-card-heading"><h3>Seller distribution</h3></div>
+                        <div class="tabs" id="td-segments" role="group" aria-label="Group sellers by"><button class="tab-button active" type="button" data-segment="activity">Trading frequency</button><button class="tab-button" type="button" data-segment="apr">Entry APR</button></div>
+                        <div id="td-segment-table"></div>
+                    </div>
+                    <div class="td-panel td-breakdown"><div class="td-card-heading"><h3>Volume concentration</h3></div><p>Share captured by the highest-ranked sellers for each metric.</p>
+                        <div id="td-concentration"></div>
+                    </div>
+                </div>
+                <details class="td-method"><summary>Coverage and calculations</summary><p id="td-coverage"></p><p>Strike notional equals quantity times strike price. Executed activity follows the selected window. Open exposure includes recorded unexpired positions without a settled outcome across all entry dates on the selected network. Entry APR annualizes premium using strike notional and time to expiry. Fees and settlement affect realized returns.</p><p>Rankings include verified sellers with recorded executions in the selected window and network. A group needs at least 20 sellers to show its distribution. Concentration requires 100 verified sellers and ranks each metric independently.</p></details>
+            </section>
+            {% include 'partials/trader_retention.html' %}
+            {% include 'partials/footer.html' %}
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='js/utils.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/traders.js') }}"></script>
+</body>
+</html>

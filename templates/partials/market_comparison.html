@@ -1,0 +1,19 @@
+<section class="card market-compare" id="market-comparison" aria-labelledby="compare-title">
+    <div class="chart-title-row">
+        <div><h2 id="compare-title">The wider options market</h2>
+        <p class="card-subtitle">Call and put shares of outstanding option quantity, measured in the underlying coin.</p></div>
+        <div class="tabs" role="group" aria-label="Benchmark asset">
+            <button type="button" class="tab-button active" data-compare-asset="BTC" aria-pressed="true">BTC</button>
+            <button type="button" class="tab-button" data-compare-asset="ETH" aria-pressed="false">ETH</button>
+        </div>
+    </div>
+    <div class="compare-venues" aria-live="polite" aria-busy="true">
+        <div data-venue="rysk"><h3>Rysk <small>Recorded open options</small></h3><p>Loading recorded exposure…</p></div>
+        <div data-venue="deribit"><h3>Deribit <small>Exchange open interest</small></h3><p>Loading exchange data…</p></div>
+    </div>
+    <details class="compare-method"><summary>How to read this comparison</summary>
+        <p>Rysk sums unexpired, unsettled executions on the selected network across the BTC, UBTC and WBTC symbols or the ETH, UETH and WETH symbols. Deribit sums open interest across expiries of its BTC- or ETH-settled options and publishes it with an eight-hour delay. Each venue’s denominator is its own call plus put quantity. Every contract has a buyer and a seller, so these shares alone cannot establish directional sentiment.</p>
+        <a href="https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency" target="_blank" rel="noopener noreferrer">Deribit data definition</a>
+    </details>
+</section>
+<script defer src="{{ url_for('static', filename='js/market-comparison.js') }}"></script>

@@ -66,6 +66,26 @@ button:disabled { cursor: wait; opacity: .55; }
 .side-nav-item.compact::before { content: ''; width: 4px; height: 4px; border: 1px solid #718c7d; border-radius: 50%; }
 .side-nav-item.compact:hover, .side-nav-item.compact.current { color: #edf2df; }
 .sidebar-bottom { margin-top: auto; }
+.sidebar-agent { display:flex; align-items:center; gap:10px; margin:0 5px 10px; padding:9px 8px; color:#dfebd7; font:500 13px var(--font-sans); text-decoration:none; }
+.sidebar-agent:hover { color:white; text-decoration:underline; }
+.trader-cohorts > summary { cursor:pointer; font:550 1.2rem var(--font-sans); }
+.trader-cohorts > summary small { color:var(--text-muted); margin-left:12px; font:400 .825rem var(--font-sans); }
+.trader-cohorts[open] > summary { margin-bottom:1rem; }
+.market-compare .chart-title-row { gap:1rem; flex-wrap:wrap; align-items:flex-start; }
+.compare-venues { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.2rem 2rem; margin:1.2rem 0; }
+.compare-venues > div { min-width:0; padding-top:.8rem; border-top:1px solid var(--border); }
+.compare-venues h3 { display:flex; flex-wrap:wrap; gap:.5rem; align-items:baseline; font:600 1rem var(--font-sans); }
+.compare-venues h3 small, .compare-venues > div > small, .compare-venues p { color:var(--text-muted); font:400 .8rem/1.5 var(--font-sans); }
+.compare-venues p { margin:.75rem 0; }
+.compare-percentages { display:flex; justify-content:space-between; margin-top:.8rem; font:500 .875rem var(--font-sans); }
+.compare-bar { height:8px; margin:.4rem 0; border-radius:3px; overflow:hidden; background:var(--td-put); }
+.compare-bar i { display:block; height:100%; background:var(--td-call); }
+.compare-method { font:400 .85rem/1.6 var(--font-sans); color:var(--text-secondary); }
+.compare-method summary { width:fit-content; cursor:pointer; }
+.compare-method p { margin:.75rem 0; max-width:85ch; }
+@media (max-width:620px) {
+    .compare-venues { grid-template-columns:1fr; }
+}
 .sidebar-note { margin: 0 12px 24px; padding-top: 28px; border-top: 1px solid #355046; }
 .sidebar-note-mark { display: block; font: 34px var(--font-serif); color: #c2d49f; margin-bottom: 13px; }
 .sidebar-note strong { font-size: 12px; font-weight: 500; color: #e4e9dc; }
@@ -308,6 +328,8 @@ body[data-page="account"] .hero-kpis, .analytics-kpis { grid-template-columns: r
     .side-nav-item svg { width: 14px; height: 14px; }
     .nav-active-dot { display: none; }
     .sidebar-bottom { margin-left: auto; margin-top: 0; display: flex; align-items: center; }
+    .sidebar-agent { font-size:12px; margin:0 8px 0 0; padding:6px 0; }
+    body:is([data-page="trader"], [data-page="traders"], [data-page="docs"]) .sidebar-agent { display:none; }
     .side-nav-cta { font-size: 10px; padding: 8px 10px; gap: 13px; margin: 0; }
     .container.app-main { padding: 0 18px; }
     .workspace-topbar { min-height: 57px; }
@@ -358,6 +380,12 @@ body[data-page="account"] .hero-kpis, .analytics-kpis { grid-template-columns: r
     .workspace-footer > span { max-width: 200px; }
     .footer-divider { margin: 0 4px; }
     .command-dialog { margin-top: 9vh; }
+}
+@media (max-width:480px) {
+    .side-nav > nav.side-nav-group:not(.page-jump-list) { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; overflow:visible; }
+    .side-nav nav .side-nav-item, .side-nav nav .side-nav-item:hover {
+        padding:8px 0 10px; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px;
+    }
 }
 @media(prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

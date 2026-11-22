@@ -1,9 +1,11 @@
-// Anonymous historical trader record. The browser only receives opaque aliases.
+// Public wallet profiles and existing alias-based history share a scoped execution tape.
 const TRADER_PAGE_SIZE = 50;
 const MAX_UNIX_TS = 253402300799;
 const traderId = decodeURIComponent(
   window.location.pathname.split("/").pop() || "",
 );
+const publicTrader = /^0x[0-9a-f]{40}$/i.test(traderId);
+const explorerForChain = (id) => ({1: "https://etherscan.io", 999: "https://hyperevmscan.io"})[id];
 const traderParams = new URLSearchParams(window.location.search);
 let traderDays = Number(traderParams.get("days") ?? 0),
   traderChain = traderParams.get("chain_id") || "all",
@@ -13,7 +15,9 @@ let traderSymbol = traderParams.get("symbol") || "",
   traderTo = traderParams.get("to_ts") || "",
   traderRequestId = 0,
   traderVisuals = null,
-  traderMetric = "notional";
+  traderMetric = "notional",
+  profileLens = traderParams.get("lens") === "open" ? "open" : "activity",
+  profilePosition = null;
 const escapeTraderHtml = (value) =>
   String(value ?? "").replace(
     /[&<>'"]/g,
@@ -89,7 +93,8 @@ function traderApiUrl() {
   if (traderSymbol) p.set("symbol", traderSymbol);
   if (traderFrom) p.set("from_ts", traderFrom);
   if (traderTo) p.set("to_ts", traderTo);
-  return `/api/analytics/traders/${encodeURIComponent(traderId)}?${p}`;
+  const api = publicTrader ? "/api/traders/" : "/api/analytics/traders/";
+  return api + encodeURIComponent(traderId) + "?" + p;
 }
 function syncTraderUrl() {
   const p = new URLSearchParams({ days: traderDays });
@@ -98,11 +103,30 @@ function syncTraderUrl() {
   if (traderFrom) p.set("from_ts", traderFrom);
   if (traderTo) p.set("to_ts", traderTo);
   if (traderPage > 1) p.set("page", traderPage);
-  window.history.replaceState(
-    {},
-    "",
-    `/trader/${encodeURIComponent(traderId)}?${p}`,
-  );
+  if (profileLens === "open") p.set("lens", "open");
+  const board = new URLSearchParams({days: traderDays});
+  if (traderChain !== "all") board.set("chain_id", traderChain);
+  const agent = new URLSearchParams(p);
+  agent.set("limit", TRADER_PAGE_SIZE);
+  agent.set("task", "trader");
+  agent.set(publicTrader ? "wallet" : "trader_id", traderId);
+  agent.set("lens", profileLens);
+  if (traderSymbol) agent.set("asset", traderSymbol);
+  document.getElementById("profile-agent-link").href = "/docs?" + agent + "#connect-agent";
+  if (traderParams.get("lens") === "open") board.set("lens", "open");
+  for (const key of ["sort", "q", "rank_page", "board_asset", "group", "market_asset"]) {
+    if (!traderParams.get(key)) continue;
+    const boardKey = {rank_page: "page", board_asset: "asset"}[key] || key;
+    board.set(boardKey, traderParams.get(key));
+    p.set(key, traderParams.get(key));
+  }
+  document.getElementById("trader-back").href = "/traders?" + board + "#leaderboard";
+  const addressBar = document.getElementById("trader-address");
+  if (addressBar) {
+    document.getElementById("td-explorer-eth").hidden = traderChain === "hyperevm";
+    document.getElementById("td-explorer-hyper").hidden = traderChain === "ethereum";
+  }
+  window.history.replaceState({}, "", window.location.pathname + "?" + p + window.location.hash);
 }
 function setTraderFilters() {
   document
@@ -136,7 +160,10 @@ function setTraderFilters() {
 function renderTraderTotals(data) {
   const t = data.totals || {};
   document.getElementById("trader-title").textContent =
-    data.identity?.alias || "Trader history";
+    publicTrader ? traderId.slice(0, 6) + "…" + traderId.slice(-5) : data.identity?.alias || "Trader history";
+  document.title = document.getElementById("trader-title").textContent + " · Rysk Traders";
+  const addressBar = document.getElementById("trader-address");
+  if (addressBar) addressBar.hidden = data.identity?.wallet?.toLowerCase() !== traderId.toLowerCase();
   document.getElementById("trader-notional").textContent = formatCurrency(
     t.notional,
     0,
@@ -175,7 +202,12 @@ function renderTraderTrades(data) {
               : Number(t.chain_id) === 999
                 ? "HyperEVM"
                 : "Unknown");
-          return `<tr><td>${traderDate(t.created_at, true)}</td><td><span class="chain-badge ${escapeTraderHtml(t.chain_slug || "")}">${escapeTraderHtml(chain)}</span></td><td>${escapeTraderHtml(t.symbol || "—")}</td><td>${escapeTraderHtml(t.type || "—")}</td><td>${formatStrike(t.strike)}</td><td>${formatNumber(t.quantity, 4)}</td><td>${formatCurrency(t.premium)}</td><td>${formatCurrency(t.notional, 0)}</td><td>${formatPercentage(t.apr, 1)}</td><td>${traderDate(t.expiry)}</td><td>${outcome}</td></tr>`;
+          const explorer = explorerForChain(t.chain_id);
+          const date = traderDate(t.created_at, true);
+          const receipt = publicTrader && explorer && /^0x[0-9a-f]{64}$/i.test(t.tx_hash || "")
+            ? '<a href="' + explorer + '/tx/' + t.tx_hash + '" target="_blank" rel="noopener noreferrer" title="View transaction on ' + escapeTraderHtml(chain) + '">' + date + '</a>'
+            : date;
+          return `<tr><td>${receipt}</td><td><span class="chain-badge ${escapeTraderHtml(t.chain_slug || "")}">${escapeTraderHtml(chain)}</span></td><td>${escapeTraderHtml(t.symbol || "—")}</td><td>${escapeTraderHtml(t.type || "—")}</td><td>${formatStrike(t.strike)}</td><td>${formatNumber(t.quantity, 4)}</td><td>${formatCurrency(t.premium)}</td><td>${formatCurrency(t.notional, 0)}</td><td>${formatPercentage(t.apr, 1)}</td><td>${traderDate(t.expiry)}</td><td>${outcome}</td></tr>`;
         })
         .join("");
   const p = data.pagination || {},
@@ -192,7 +224,10 @@ function renderTraderVisuals(visuals) {
     select = document.getElementById("trader-symbol-filter");
   select.innerHTML = `<option value="">All assets</option>${assets.map((a) => `<option value="${escapeTraderHtml(a.symbol)}">${escapeTraderHtml(a.symbol)}</option>`).join("")}`;
   select.value = traderSymbol;
-  if (!api) return;
+  if (!api || typeof Plotly === "undefined") {
+    renderLocalTraderCharts(timeline, assets);
+    return;
+  }
   if (!timeline.length)
     api.empty("trader-timeline-chart", "No executions in this window.");
   else {
@@ -295,6 +330,54 @@ function renderTraderVisuals(visuals) {
     });
   }
 }
+function renderLocalTraderCharts(timeline, assets) {
+  const localChart = (id, rows, emptyMessage) => {
+    const chart = document.getElementById(id);
+    const max = Math.max(1, ...rows.map((r) => r.value));
+    chart.innerHTML = rows.length ? '<div class="td-local-chart">' + rows.map((r) =>
+      '<button type="button" ' + r.attr + '><span>' + escapeTraderHtml(r.label) + '</span>' +
+      '<i aria-hidden="true" style="width:' + Math.max(0, Math.min(100, 100 * r.value / max)) + '%"></i>' +
+      '<strong>' + compactCurrency(r.value, 1) + '</strong></button>').join("") + '</div>'
+      : '<p class="td-placeholder">' + emptyMessage + '</p>';
+  };
+  localChart("trader-timeline-chart", timeline.map((point) => ({
+    value: point[traderMetric] || 0, label: traderDate(point.start),
+    attr: 'data-bucket-start="' + Number(point.start) + '" data-bucket-end="' + Number(point.end) + '"',
+  })), "No executions in this window.");
+  localChart("trader-assets-chart", assets.map((asset) => ({
+    value: asset.notional || 0, label: asset.symbol, attr: 'data-chart-asset="' + escapeTraderHtml(asset.symbol) + '"',
+  })), "No asset composition in this window.");
+}
+function renderProfilePosition() {
+  document.querySelectorAll("[data-profile-lens]").forEach((button) => {
+    const active = button.dataset.profileLens === profileLens;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  if (!profilePosition) return;
+  const open = profileLens === "open";
+  const date = safeDate(profilePosition.source_through);
+  const basis = open ? "Recorded unexpired, unsettled exposure across all entry dates." : "Executed strike notional over " + traderWindowLabel() + ".";
+  document.getElementById("profile-mix-basis").textContent = basis + " Shares include all assets on the selected network." +
+    (date ? " Latest recorded execution " + traderDate(profilePosition.source_through) + " UTC." : "");
+  const group = profilePosition[profileLens];
+  const row = (label, mix) => {
+    const valid = mix && Number.isFinite(mix.notional) && mix.notional > 0;
+    const call = valid ? Math.max(0, Math.min(100, 100 * mix.call_notional / mix.notional)) : null;
+    const summary = call == null ? "No recorded notional" : formatPercentage(call, 1) + " / " + formatPercentage(100 - call, 1);
+    return '<div class="td-profile-row"><span>' + label +
+      (mix ? '<span class="td-profile-notional">' + compactCurrency(mix.notional, 1) + '</span>' : '') + '</span>' +
+      '<span class="td-compare-bar" aria-hidden="true">' + (call == null ? '' :
+        '<i class="td-bar-call" style="width:' + call + '%"></i><i class="td-bar-put" style="width:' + (100 - call) + '%"></i>') +
+      '</span><span>' + summary + '</span></div>';
+  };
+  const legend = '<p class="td-profile-legend"><span><i class="td-key call"></i> Calls</span><span><i class="td-key put"></i> Puts</span></p>';
+  document.getElementById("profile-mix-rows").innerHTML = legend + row("This trader", group) + row("All verified sellers", profilePosition.benchmark?.[profileLens]);
+  const assets = group?.assets || [];
+  document.getElementById("profile-open-assets").innerHTML = !open || !assets.length ? "" :
+    '<p class="td-profile-holdings"><strong>Open by asset</strong> ' + assets.map((asset) =>
+      escapeTraderHtml(asset.symbol) + ' ' + compactCurrency(asset.notional, 1)).join(' · ') + '</p>';
+}
 function clearTraderDisplay(message) {
   ["trader-notional", "trader-premium", "trader-apr", "trader-trades"].forEach(
     (id) => (document.getElementById(id).textContent = "—"),
@@ -303,6 +386,11 @@ function clearTraderDisplay(message) {
     `<tr><td colspan="11" class="trader-empty">${escapeTraderHtml(message)}</td></tr>`;
   document.getElementById("trader-pagination").innerHTML = "";
   traderVisuals = null;
+  profilePosition = null;
+  document.getElementById("profile-mix-rows").textContent = message;
+  document.getElementById("profile-open-assets").textContent = "";
+  const addressBar = document.getElementById("trader-address");
+  if (addressBar) addressBar.hidden = true;
   window.RyskCharts?.empty("trader-timeline-chart", message);
   window.RyskCharts?.empty("trader-assets-chart", message);
 }
@@ -312,6 +400,7 @@ async function loadTraderHistory() {
     loading = document.getElementById("trader-trades-loading"),
     content = document.getElementById("trader-trades-content");
   status.textContent = "Loading recorded history…";
+  loading.textContent = "Loading recorded executions…";
   loading.hidden = false;
   content.hidden = true;
   try {
@@ -320,6 +409,8 @@ async function loadTraderHistory() {
     if (id !== traderRequestId) return;
     if (!response.ok || !data.success)
       throw new Error(data.error || "Request failed");
+    profilePosition = data.positioning;
+    renderProfilePosition();
     renderTraderTotals(data);
     renderTraderTrades(data);
     renderTraderVisuals(data.visuals);
@@ -328,8 +419,10 @@ async function loadTraderHistory() {
     content.hidden = false;
   } catch (error) {
     if (id !== traderRequestId) return;
-    const message = "This anonymous historical record is unavailable.";
-    status.textContent = `Trader history unavailable: ${error.message}`;
+    const message = error.message === "Trader not found"
+      ? "No verified seller record was found for this trader."
+      : "This trader record is unavailable.";
+    status.textContent = message;
     clearTraderDisplay(message);
     loading.textContent = message;
     loading.hidden = false;
@@ -346,6 +439,46 @@ function resetTraderLocalFilters() {
   loadTraderHistory();
 }
 document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("profile-lenses").addEventListener("click", (event) => {
+    const lens = event.target.closest("[data-profile-lens]")?.dataset.profileLens;
+    if (!lens) return;
+    profileLens = lens;
+    syncTraderUrl();
+    renderProfilePosition();
+  });
+  const copy = document.getElementById("td-copy-wallet");
+  if (copy) copy.addEventListener("click", async () => {
+    const copyStatus = document.getElementById("td-copy-status");
+    try {
+      await navigator.clipboard.writeText(traderId);
+      copy.textContent = "Copied";
+      copyStatus.textContent = "Wallet address copied.";
+    } catch (_) {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById("profile-wallet"));
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copyStatus.textContent = "Address selected. Use your device’s copy command.";
+    }
+  });
+  for (const id of ["trader-timeline-chart", "trader-assets-chart"]) {
+    document.getElementById(id).addEventListener("click", (event) => {
+      const button = event.target.closest("[data-bucket-start], [data-chart-asset]");
+      if (!button) return;
+      if (button.dataset.chartAsset) {
+        const symbol = button.dataset.chartAsset;
+        traderSymbol = traderSymbol === symbol ? "" : symbol;
+      } else {
+        traderFrom = button.dataset.bucketStart;
+        traderTo = button.dataset.bucketEnd;
+      }
+      traderPage = 1;
+      syncTraderUrl();
+      setTraderFilters();
+      loadTraderHistory();
+    });
+  }
   if (![0, 30, 90, 365].includes(traderDays)) traderDays = 0;
   if (traderChain === "1") traderChain = "ethereum";
   if (traderChain === "999") traderChain = "hyperevm";

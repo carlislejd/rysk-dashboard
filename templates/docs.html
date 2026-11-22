@@ -3,109 +3,95 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rysk Intelligence — API reference</title>
+    <title>Connect your agent · Rysk Intelligence</title>
+    <meta name="description" content="Give your agent access to Rysk trader rankings, option positioning and wallet history through the public API.">
     {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/agent-access.css') }}">
+    <link rel="alternate" type="text/markdown" href="/agents.md">
+    <link rel="describedby" href="/llms.txt">
+    <link rel="service-desc" type="application/json" href="/openapi.json">
 </head>
 <body data-page="docs">
-{% set page = 'docs' %}{% set page_label = 'API reference' %}{% set jumps = [('docs-start', 'Getting started'), ('docs-endpoints', 'Endpoints'), ('docs-output', 'Response preview')] %}
-    <div class="app-shell">
+{% set page = 'docs' %}{% set page_label = 'Connect your agent' %}
+{% set jumps = [('connect-agent', 'Connect your agent'), ('docs-endpoints', 'Request builder'), ('docs-output', 'Response preview'), ('docs-integrations', 'Integration files')] %}
+<div class="app-shell">
     {% include 'partials/sidebar.html' %}
-    <main id="workspace" tabindex="-1" class="container app-main docs-page">
+    <main id="workspace" tabindex="-1" class="container app-main agent-page">
         <header>
             {% include 'partials/topbar.html' %}
-            <div class="page-intro"><div><div class="page-eyebrow"><span></span> BUILT FOR YOUR WORKFLOW</div><h1>Your data.<br><em>Beyond the dashboard.</em></h1><p class="page-description">Explore the same insights through the API and CLI.</p></div></div>
-            <div class="account-bar">
-                <div class="account-display">CLI calls and hosted API endpoints for agents</div>
+            <div id="connect-agent" class="page-intro agent-intro">
+                <div id="docs-start">
+                    <div class="page-eyebrow"><span></span> PUBLIC API</div>
+                    <h1>Connect your <em>agent.</em></h1>
+                    <p class="page-description">Give your agent a question and the data to answer it. Every request is read-only and works without an API key.</p>
+                </div>
+                <a class="agent-text-link" href="/agents.md">Read the agent guide</a>
             </div>
         </header>
 
-        <section id="docs-start" class="card docs-section">
-            <h2>How To Use</h2>
-            <pre class="docs-code">1) Enter a public wallet address for account endpoints.
-2) Click "Apply Address".
-3) Choose an endpoint card to preview JSON here.
-4) Add only the filters the endpoint supports, then open the URL in a new tab.</pre>
-        </section>
+        <section class="agent-workbench" aria-label="Agent connection workbench">
+            <form id="docs-endpoints" class="request-form" novalidate>
+                <h2>Build a request</h2>
+                <label class="agent-field">Endpoint
+                    <select id="agent-operation" name="task">
+                    {% for group in requests|groupby('group') %}
+                        <optgroup label="{{ group.grouper }}">
+                        {% for spec in group.list %}
+                            <option value="{{ spec.id }}" {% if spec.id == 'traders' %}selected{% endif %}>{{ spec.title }}</option>
+                        {% endfor %}
+                        </optgroup>
+                    {% endfor %}
+                    </select>
+                </label>
+                <div id="agent-fields" class="agent-fields"></div>
+                <p id="agent-validation" class="agent-validation" role="status"></p>
+            </form>
 
-        <section class="card docs-section">
-            <h2 id="docs-endpoints">Explore endpoints</h2>
-            <p class="subtitle">Base URL: <code>{{ api_base }}</code></p>
-            <div class="docs-address-row">
-                <input
-                    aria-label="Public wallet address"
-                    id="docs-address-input"
-                    class="account-input docs-address-input"
-                    type="text"
-                    value="{{ sample_address }}"
-                    placeholder="Enter wallet address (0x...)"
-                    spellcheck="false"
-                    autocomplete="off"
-                >
-                <button id="docs-apply-address" class="terminal-button" type="button">Apply Address</button>
-            </div>
-            <div id="docs-address-status" class="account-status"></div>
-            <div class="docs-endpoint-grid">
-                <a class="docs-endpoint" data-path="/api/global/execution-timeline?window=24h&amp;chain_id=all" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Global Execution Timeline</strong>
-                    <span>GET /api/global/execution-timeline?window=24h|7d&amp;chain_id=...</span>
-                </a>
-                <a class="docs-endpoint" data-path="/api/global/trades?page=1&amp;limit=50&amp;symbol=HYPE&amp;strike=60&amp;from_ts=...&amp;to_ts=..." href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Global Trades</strong>
-                    <span>GET /api/global/trades?symbol=&amp;strike=&amp;from_ts=&amp;to_ts= (UTC seconds, [from,to))</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/account/validate?address={address}" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Account Validate</strong>
-                    <span>GET /api/cli/account/validate?address=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/positions/open?address={address}" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Positions Open</strong>
-                    <span>GET /api/cli/positions/open?address=...&symbol=...&strategy=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/positions/expiring?address={address}&expiry_date=2026-03-13" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Positions Expiring</strong>
-                    <span>GET /api/cli/positions/expiring?address=...&expiry_date=YYYY-MM-DD</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/positions/strikes?address={address}&symbol=UBTC" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>Positions Strikes</strong>
-                    <span>GET /api/cli/positions/strikes?address=...&symbol=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/history/summary?address={address}" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>History Summary</strong>
-                    <span>GET /api/cli/history/summary?address=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/history/expired?address={address}&outcome=assigned" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>History Expired</strong>
-                    <span>GET /api/cli/history/expired?address=...&symbol=...&outcome=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/history/deep-dive?address={address}&symbol=WHYPE" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>History Deep Dive</strong>
-                    <span>GET /api/cli/history/deep-dive?address=...&symbol=...</span>
-                </a>
-                <a class="docs-endpoint" data-requires-address data-path="/api/cli/history/expiry-prices?address={address}&symbol=UBTC" href="#" target="_blank" rel="noopener noreferrer">
-                    <strong>History Expiry Prices</strong>
-                    <span>GET /api/cli/history/expiry-prices?address=...&symbol=...&expiry_date=...</span>
-                </a>
-            </div>
-        </section>
-
-        <section class="card docs-section">
-            <h2 id="docs-output">Response preview</h2>
-            <div class="docs-output-toolbar">
-                <div id="docs-selected-endpoint" class="account-status">No endpoint selected.</div>
-                <div class="docs-output-actions">
-                    <button id="docs-output-expand" class="terminal-button" type="button">Expand</button>
-                    <a id="docs-open-endpoint" class="terminal-button docs-open-endpoint disabled" href="#" target="_blank" rel="noopener noreferrer">Open Endpoint</a>
+            <div class="agent-handoff">
+                <div class="agent-modes" role="group" aria-label="Connection method">
+                    <button type="button" data-mode="prompt" aria-pressed="true">Agent prompt</button>
+                    <button type="button" data-mode="curl" aria-pressed="false">cURL</button>
+                    <button type="button" data-mode="python" aria-pressed="false">Python</button>
+                </div>
+                <h2 id="agent-method-heading">Paste into your agent</h2>
+                <p id="agent-method-hint" class="agent-hint">Use an agent that can fetch URLs or run HTTP requests.</p>
+                <pre id="agent-snippet" class="agent-snippet" tabindex="0" aria-labelledby="agent-method-heading">Read {{ api_base }}/agents.md and use its public API to summarize recorded trader positioning.</pre>
+                <div class="agent-actions">
+                    <button id="agent-copy" class="agent-button agent-primary" type="button">Copy prompt</button>
+                    <button id="agent-test" class="agent-button agent-secondary" type="button">Test request</button>
+                    <span id="agent-copy-status" role="status"></span>
                 </div>
             </div>
-            <pre id="docs-live-output" class="docs-code">Select an endpoint card above to load live JSON preview.</pre>
         </section>
 
-    {% include 'partials/footer.html' %}
-    </main></div>
-    <script src="{{ url_for('static', filename='js/utils.js') }}"></script>
-    <script>
-        window.DOCS_API_BASE = "{{ api_base }}";
-    </script>
-    <script src="{{ url_for('static', filename='js/docs.js') }}"></script>
+        <section id="docs-output" class="agent-response" aria-labelledby="response-heading">
+            <div class="agent-response-toolbar">
+                <h2 id="response-heading">Response preview</h2>
+                <div class="agent-actions">
+                    <button type="button" id="agent-expand" class="agent-text-link" aria-controls="agent-output" aria-expanded="false" hidden>Expand preview</button>
+                    <a id="agent-open" class="agent-text-link" target="_blank" rel="noopener noreferrer" hidden>Open JSON</a>
+                </div>
+            </div>
+            <div class="agent-route"><span>GET</span><code id="agent-path">/api/traders</code></div>
+            <p id="agent-response-status" class="agent-hint" aria-live="polite">Test the request to see its HTTP status and JSON response.</p>
+            <pre id="agent-output" class="agent-json" aria-label="Response JSON" tabindex="0" hidden></pre>
+        </section>
+
+        <section id="docs-integrations" class="agent-integrations" aria-labelledby="integration-heading">
+            <h2 id="integration-heading">Integration files</h2>
+            <div class="agent-resource-grid">
+                <a href="/agents.md"><code>agents.md</code><strong>Agent guide</strong><span>Endpoints, field meanings and how to interpret coverage.</span></a>
+                <a href="/openapi.json"><code>openapi.json</code><strong>OpenAPI schema</strong><span>Import read-only operations into a compatible API client.</span></a>
+                <a href="/llms.txt"><code>llms.txt</code><strong>Discovery index</strong><span>A short directory of machine-readable resources.</span></a>
+            </div>
+        </section>
+
+        <noscript><p>Use the <a href="/agents.md">agent guide</a> for a runnable cURL example, or import the <a href="/openapi.json">OpenAPI schema</a> into your API client.</p></noscript>
+        {% include 'partials/footer.html' %}
+    </main>
+</div>
+<script id="agent-catalog" type="application/json">{{ {'requests': requests, 'sampleAddress': sample_address}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/utils.js') }}"></script>
+<script src="{{ url_for('static', filename='js/docs.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,14 @@
+<details class="card trader-cohorts" id="act-retention">
+    <summary><span>Wallet retention</span><small>Monthly cohorts</small></summary>
+    <p class="card-subtitle">Each cohort starts in the month of a wallet’s first observed option sale. Month 2 is the following calendar month. Cohorts use the full recorded history of the selected network.</p>
+    <p id="retention-status" role="status" class="card-subtitle">Loading wallet cohorts…</p>
+    <div id="retention-summary" class="retention-summary"></div>
+    <div id="retention-matrix" class="retention-scroll" tabindex="0" role="region" aria-label="Monthly return-rate matrix"></div>
+    <p class="card-subtitle retention-legend">Darker cells indicate higher return rates. * Partial month · † Incomplete attribution · — Future month · … Recovery pending</p>
+    <details class="retention-method"><summary>Coverage and methodology</summary>
+        <p id="retention-methodology"></p>
+        <div id="retention-chain-audit" class="retention-chain-audit"></div>
+        <div id="retention-coverage"></div>
+    </details>
+</details>
+<script defer src="{{ url_for('static', filename='js/trader-retention.js') }}"></script>

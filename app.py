@@ -3,8 +3,11 @@ Flask application for Rysk Options Dashboard.
 """
 
 from flask import Flask, render_template, jsonify, request
+from agent_access import agent_access, render_agent_docs
+from market_comparison import market_comparison
 import os
 import math
+import re
 from cohort_services import (
     get_retention_cohorts, get_retention_audit,
     public_retention_cohorts, public_retention_audit,
@@ -13,7 +16,7 @@ from participant_services import get_participant_analytics
 from trader_services import get_trader_history
 from tradeable_assets import get_tradeable_assets
 from analytics_services import get_analytics_overview, get_otm_apr_surface
-from chain_metadata import parse_chain_filter
+from chain_metadata import parse_chain_filter, require_supported_network
 from dashboard_services import (
     build_assignment_backtest,
     build_history_expiry_prices,
@@ -54,6 +57,8 @@ from scripts.backfill_outcomes import backfill_outcomes
 from volatility_services import get_asset_volatility, get_hype_volatility
 
 app = Flask(__name__)
+app.register_blueprint(agent_access)
+app.register_blueprint(market_comparison)
 
 # Configuration
 ACCOUNT_ADDRESS = os.getenv("ACCOUNT_ADDRESS", "")
@@ -167,10 +172,22 @@ def analytics():
     return render_template('analytics.html')
 
 
+@app.route('/traders')
+def traders():
+    """Ranked trading activity and recorded seller positioning."""
+    return render_template('traders.html')
+
+
+@app.route('/traders/<wallet>')
+def trader_wallet_page(wallet):
+    if not re.fullmatch(r'0x[0-9a-fA-F]{40}', wallet):
+        return 'Trader not found', 404
+    return render_template('trader.html', wallet=wallet.lower())
+
+
 @app.route('/trader/<trader_id>')
 def trader_history_page(trader_id):
     """Historical trader activity without placing the owner address in the UI."""
-    import re
     if not re.fullmatch(r'[0-9a-f]{64}', trader_id):
         return 'Trader not found', 404
     return render_template('trader.html', trader_id=trader_id)
@@ -179,13 +196,7 @@ def trader_history_page(trader_id):
 @app.route('/docs')
 def docs():
     """Documentation for CLI and hosted endpoints."""
-    configured_base = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
-    api_base = configured_base or request.host_url.rstrip("/")
-    return render_template(
-        'docs.html',
-        api_base=api_base,
-        sample_address=os.getenv("DOCS_SAMPLE_ADDRESS", ACCOUNT_ADDRESS or ""),
-    )
+    return render_agent_docs(sample_address=os.getenv('DOCS_SAMPLE_ADDRESS', ''))
 
 
 @app.route('/api/positions')
@@ -565,24 +576,53 @@ def api_analytics_retention():
         return jsonify({"success": False, "error": 'Retention analytics unavailable'}), 500
 
 
+def _integer_arg(key, default, minimum, maximum):
+    try:
+        value = int(request.args.get(key, default))
+    except (TypeError, ValueError):
+        raise ValueError(f'{key} must be an integer')
+    if not minimum <= value <= maximum:
+        raise ValueError(f'{key} must be between {minimum} and {maximum}')
+    return value
+
+
+@app.route('/api/traders')
+@app.route('/api/analytics/traders')
+def api_trader_directory():
+    return _participant_response(directory=True)
+
+
 @app.route('/api/analytics/participants')
 def api_analytics_participants():
-    """Anonymous rankings and participation shares from verified sellers."""
+    return _participant_response(directory=False)
+
+
+def _participant_response(directory):
+    """Verified-seller analytics and the searchable trader leaderboard."""
     try:
-        raw_days = request.args.get('days', '365')
-        try:
-            days = int(raw_days)
-        except (ValueError, TypeError):
-            raise ValueError('days must be a non-negative integer')
-        if days < 0 or days > 36500:
-            raise ValueError('days must be between 0 and 36500')
+        options = {}
+        if directory:
+            sort = request.args.get('sort', 'notional')
+            if sort not in ('notional', 'premium', 'trade_count'):
+                raise ValueError('sort must be notional, premium, or trade_count')
+            query = request.args.get('q', '').strip()
+            if len(query) > 80:
+                raise ValueError('q must be at most 80 characters')
+            options['ranking'] = {
+                'sort': sort, 'q': query,
+                'page': _integer_arg('page', 1, 1, 1000000),
+                'limit': _integer_arg('limit', 10, 1, 50),
+            }
+        days = _integer_arg('days', 365, 0, 36500)
         chain_id = resolve_chain_filter()
+        if directory:
+            require_supported_network(chain_id)
         conn = get_db()
         try:
             conn.execute('BEGIN')
             data = get_participant_analytics(
                 conn, days=days, chain_id=chain_id,
-                alias_secret=PARTICIPANT_ALIAS_SECRET,
+                alias_secret=PARTICIPANT_ALIAS_SECRET, **options,
             )
         finally:
             conn.close()
@@ -614,26 +654,35 @@ def api_analytics_overview():
 @app.route('/api/analytics/traders/<trader_id>')
 def api_trader_history(trader_id):
     """Resolve an opaque public identity entirely on the server."""
-    import re
     if not re.fullmatch(r'[0-9a-f]{64}', trader_id):
         return jsonify({'success': False, 'error': 'Trader not found'}), 404
     if not PARTICIPANT_ALIAS_SECRET:
         return jsonify({'success': False, 'error': 'Trader history unavailable'}), 503
+    return _trader_history_response(trader_id)
+
+
+@app.route('/api/traders/<wallet>')
+def api_public_trader(wallet):
+    try:
+        wallet = validate_account_address(wallet).lower()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Trader not found'}), 404
+    return _trader_history_response(wallet, by_wallet=True)
+
+
+def _trader_history_response(trader_id, by_wallet=False):
     try:
         values = {}
         for key, default, minimum, maximum in (
             ('days', 0, 0, 36500), ('page', 1, 1, 1000000), ('limit', 50, 1, 100),
         ):
-            try:
-                value = int(request.args.get(key, default))
-            except (TypeError, ValueError):
-                raise ValueError(f'{key} must be an integer')
-            if not minimum <= value <= maximum:
-                raise ValueError(f'{key} must be between {minimum} and {maximum}')
-            values[key] = value
+            values[key] = _integer_arg(key, default, minimum, maximum)
         values.update(resolve_trade_date_filters())
         values['symbol'] = request.args.get('symbol', '').strip() or None
         chain_id = resolve_chain_filter()
+        if by_wallet:
+            require_supported_network(chain_id)
+            values['by_wallet'] = True
     except ValueError as exc:
         return jsonify({'success': False, 'error': str(exc)}), 400
     conn = get_db()

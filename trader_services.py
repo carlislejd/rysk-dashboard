@@ -11,6 +11,7 @@ import time
 from analytics_services import SECONDS_PER_DAY, _add_row, _finish_aggregate, _new_aggregate
 from chain_metadata import chain_fields
 from participant_services import _safe_trade_row, public_trader_identity
+from trader_positioning import PositionMix, VALID_OWNER, VERIFIED_TRADES, get_positioning
 
 
 def _where_clause(parts: List[str]) -> str:
@@ -115,13 +116,24 @@ def get_trader_history(
     symbol: Optional[str] = None,
     from_ts: Optional[int] = None,
     to_ts: Optional[int] = None,
+    *,
+    by_wallet: bool = False,
 ) -> Dict[str, Any]:
-    """Return public-safe history for a verified trader identity.
-
-    The opaque ``trader_id`` is an HMAC routing token. Responses never contain
-    a wallet address or transaction hash.
-    """
-    wallet = _identity_wallet(conn, trader_id, alias_secret)
+    """Resolve either a public verified wallet or the legacy anonymous profile."""
+    if by_wallet:
+        wallet = trader_id.lower()
+        verified = conn.execute(
+            "SELECT 1 " + VERIFIED_TRADES + " AND " + VALID_OWNER + " AND lower(w.wallet)=? LIMIT 1",
+            (wallet,),
+        ).fetchone()
+        if not verified:
+            raise ValueError("Unknown trader")
+        identity = public_trader_identity(wallet, alias_secret) if alias_secret else {"alias": None, "trader_id": None}
+        identity["wallet"] = wallet
+    else:
+        wallet = _identity_wallet(conn, trader_id, alias_secret)
+        identity = public_trader_identity(wallet, alias_secret)
+    now = int(time.time())
     try:
         days = int(days or 0)
         page = max(1, int(page))
@@ -130,9 +142,12 @@ def get_trader_history(
         raise ValueError("Invalid pagination or window") from exc
     parts = ["lower(w.wallet)=?", "w.status='verified_short_owner'"]
     params: List[Any] = [wallet]
+    if by_wallet:
+        parts.append("t.created_at <= ?")
+        params.append(now)
     if days > 0:
         parts.append("t.created_at >= ?")
-        params.append(int(time.time()) - days * SECONDS_PER_DAY)
+        params.append(now - days * SECONDS_PER_DAY)
     if chain_id is not None:
         parts.append("t.chain_id=?")
         params.append(chain_id)
@@ -170,16 +185,22 @@ def get_trader_history(
     ).fetchall():
         _add_row(aggregate, _safe_trade_row(dict(row)))
     finished = _finish_aggregate(aggregate)
-    visual_rows = [dict(row) for row in conn.execute(
+    visual_rows = [_safe_trade_row(dict(row)) for row in conn.execute(
         f"SELECT t.created_at,t.symbol,t.notional_f,t.premium_f,t.is_put {base_sql} {base_where}", base_params
     ).fetchall()]
+    positioning, _ = get_positioning(
+        conn, PositionMix(row for row in visual_rows if row["created_at"] <= now), now, chain_id,
+        wallet=wallet, days=days, public_wallets=by_wallet,
+    )
     trades = [
         {
             "symbol": row["symbol"],
             **chain_fields(row["chain_id"]),
             "created_at": row["created_at"],
             "expiry": row["expiry"],
-            "side": "Buy" if row["is_buy"] else "Sell",
+            # The proven participant minted the short. The global feed can
+            # describe the opposite leg from its own Buy/Sell perspective.
+            "side": "Sell" if by_wallet else ("Buy" if row["is_buy"] else "Sell"),
             "type": "Put" if row["is_put"] else "Call",
             "quantity": row["quantity_f"],
             "strike": row["strike_f"],
@@ -192,8 +213,13 @@ def get_trader_history(
         }
         for row in selected
     ]
+    if by_wallet:
+        for trade, row in zip(trades, selected):
+            tx_hash = row["tx_hash"]
+            trade["tx_hash"] = tx_hash if re.fullmatch(r"0x[0-9a-fA-F]{64}", tx_hash or "") else None
+            trade["source_side"] = "Buy" if row["is_buy"] else "Sell"
     return {
-        "identity": public_trader_identity(wallet, alias_secret),
+        "identity": identity,
         "totals": {
             "notional": finished["notional"],
             "premium": finished["premium"],
@@ -204,4 +230,5 @@ def get_trader_history(
         "pagination": {"page": page, "limit": limit, "pages": max(1, -(-total // limit)), "total": total},
         "filters": {"days": days, "chain_id": chain_id, "symbol": symbol, "from_ts": from_ts, "to_ts": to_ts},
         "visuals": _full_window_visuals(visual_rows, days),
+        "positioning": positioning,
     }

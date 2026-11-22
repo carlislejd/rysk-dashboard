@@ -2215,7 +2215,7 @@ function showAccountEntry() {
     const cancel = document.getElementById('account-entry-cancel');
     const forget = document.getElementById('account-forget');
     if (cancel) cancel.hidden = !currentAccount;
-    if (forget) forget.hidden = !walletAddresses.length;
+    if (forget) forget.hidden = !readSavedWallets().length;
     if (splashErrorEl) splashErrorEl.style.display = 'none';
     if (splashTypingEl) {
         splashTypingEl.textContent = currentAccount
@@ -2244,6 +2244,7 @@ function forgetWallets() {
     accountRequest = null;
     walletAddresses = []; selectedWallet = 'all'; currentAccount = ''; renderedAccount = '';
     defaultAccount = '';
+    clearLinkedWallet();
     try { localStorage.removeItem('dashboardAccounts'); localStorage.removeItem('dashboardAccount'); } catch (_) {}
     _positions_cache.clear();
     clearPortfolioView();
@@ -2279,7 +2280,14 @@ function setMainLoading(isLoading, message = 'Loading account data...') {
     }
 }
 
-async function launchDashboard(addressInput, { fromSplash = false } = {}) {
+function clearLinkedWallet() {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('address')) return;
+    url.searchParams.delete('address');
+    window.history.replaceState(null, '', url);
+}
+
+async function launchDashboard(addressInput, { fromSplash = false, remember = true } = {}) {
     let addresses = parseWalletAddresses(addressInput);
     if (!addresses.length && defaultAccount) {
         addresses = parseWalletAddresses(defaultAccount);
@@ -2317,7 +2325,10 @@ async function launchDashboard(addressInput, { fromSplash = false } = {}) {
     selectedWallet = walletAddresses.length > 1 ? 'all' : walletAddresses[0];
     syncCurrentAccount();
     updateAccountUI(currentAccount);
-    saveWalletAddresses();
+    if (remember) {
+        saveWalletAddresses();
+        clearLinkedWallet();
+    }
 
     // loadAllData clears all wallet-scoped data together when the address changes.
     const detailButton = document.getElementById('history-detail-button');
@@ -2889,7 +2900,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const applyButton = document.getElementById('account-apply');
 
     const savedAccounts = readSavedWallets();
-    const initialAccount = savedAccounts.join(',');
+    const addressParam = new URLSearchParams(window.location.search).get('address');
+    const linkedWallet = /^0x[0-9a-fA-F]{40}$/.test(addressParam || '') ? addressParam : '';
+    const initialAccount = linkedWallet || savedAccounts.join(',');
     currentAccount = '';
     if (splashAccountInputEl) {
         splashAccountInputEl.value = initialAccount;
@@ -2972,7 +2985,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (initialAccount) {
-        launchDashboard(initialAccount, { fromSplash: true });
+        launchDashboard(initialAccount, { fromSplash: true, remember: !linkedWallet });
     } else {
         setAccountStatus('Enter a wallet address');
         showAccountEntry();

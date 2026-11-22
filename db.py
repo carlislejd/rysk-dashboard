@@ -80,6 +80,8 @@ CREATE INDEX IF NOT EXISTS idx_trades_symbol ON trades(symbol);
 CREATE INDEX IF NOT EXISTS idx_trades_symbol_created ON trades(symbol, created_at);
 CREATE INDEX IF NOT EXISTS idx_trades_expiry ON trades(expiry);
 CREATE INDEX IF NOT EXISTS idx_trades_chain_id ON trades(chain_id);
+CREATE INDEX IF NOT EXISTS idx_verified_owner_trades
+    ON trade_wallets(lower(wallet), chain_id, tx_hash) WHERE status='verified_short_owner';
 """
 
 

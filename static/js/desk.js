@@ -5,6 +5,7 @@
         wallet: '<path d="M4 6h15v14H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13v2M19 10h3v6h-7v-6z"/><path d="M18 13h.01"/>',
         research: '<path d="M3 20V4m0 16h18M6 15l5-5 4 3 6-8"/><path d="M17 5h4v4"/>',
         code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
+        traders: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
         search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
     };
     function paintIcons(root = document) {
@@ -26,11 +27,14 @@
     const destinations = [
         ['Overview', '/', 'Protocol flow, market brief, and latest activity', 'overview'],
         ['Portfolio', '/account', 'Wallet positions, exposure, premium, and settlement history', 'wallet'],
+        ['Traders', '/traders', 'Trader positioning, options market comparison and participation', 'traders'],
+        ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
+        ['Connect your agent', '/docs#connect-agent', 'Get an agent prompt, request code and a live API check', 'code'],
         ['Research', '/analytics', 'Executed flow, pricing benchmarks, and volatility', 'research'],
         ['API reference', '/docs', 'Endpoints, CLI, and JSON previews', 'code'],
         ['Asset explorer', '/#act-explore', 'Inspect an underlying, its strikes, and expiries', 'overview'],
         ['Activity & expiries', '/#act-activity', 'Recent executions and upcoming settlement exposure', 'overview'],
-        ['Wallet retention', '/analytics#act-retention', 'Monthly cohorts, returning wallets, and repeat trading frequency', 'research'],
+        ['Wallet retention', '/traders#act-retention', 'Monthly cohorts, returning wallets, and repeat trading frequency', 'research'],
         ['Premium surface', '/analytics#act-surface', 'Compare historical yields by strike distance', 'research'],
         ['Volatility', '/analytics#act-volatility', 'Compare historical price volatility', 'research'],
         ['Yield mix', '/analytics#act-yield', 'Call and put premium efficiency by asset', 'research'],

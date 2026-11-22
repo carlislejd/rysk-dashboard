@@ -5,15 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rysk Intelligence — Trader history</title>
     {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/traders.css') }}">
 </head>
 <body data-page="trader">
-{% set page = 'trader' %}{% set page_label = 'Trader history' %}{% set jumps = [('trader-overview', 'Overview'), ('trader-executions', 'Executions')] %}
+{% set page = 'trader' %}{% set page_label = 'Trader history' %}{% set jumps = [('trader-overview', 'Overview'), ('trader-positioning', 'Positioning'), ('trader-executions', 'Executions')] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
         <main id="workspace" tabindex="-1" class="container app-main trader-page">
             <header>
                 {% include 'partials/topbar.html' %}
-                <div class="page-intro"><div><div class="page-eyebrow"><span></span> ANONYMOUS HISTORICAL RECORD</div><h1 id="trader-title">Trader history</h1><p class="page-description">Recorded Rysk executions for this anonymous trader. This is historical activity, not a live portfolio.</p></div><a class="intro-link" href="/analytics#act-participants">Back to Research <span>↗</span></a></div>
+                <div class="page-intro">
+                    <div><a class="td-back" href="/traders#leaderboard" id="trader-back">Trader leaderboard</a>
+                        <h1 id="trader-title">{{ wallet[:6] ~ '…' ~ wallet[-5:] if wallet else 'Trader history' }}</h1>
+                        <p class="page-description">Recorded option sales, call and put exposure, and settlement history.</p>
+                    </div>
+                    <a class="td-agent-link" id="profile-agent-link" href="/docs?task=trader#connect-agent"><span data-icon="code" aria-hidden="true"></span>Connect your agent</a>
+                </div>
+                {% if wallet %}
+                <div class="td-address-bar" hidden id="trader-address">
+                    <div><span class="td-meta-label">Verified seller</span><code id="profile-wallet">{{ wallet }}</code></div>
+                    <button id="td-copy-wallet" type="button" class="td-button">Copy address</button><span id="td-copy-status" role="status" class="visually-hidden"></span>
+                    <div class="td-wallet-links"><a href="/account?address={{ wallet }}">Open portfolio</a><a id="td-explorer-hyper" href="https://hyperevmscan.io/address/{{ wallet }}" target="_blank" rel="noopener noreferrer">HyperEVM explorer</a><a id="td-explorer-eth" href="https://etherscan.io/address/{{ wallet }}" target="_blank" rel="noopener noreferrer">Ethereum explorer</a></div>
+                </div>
+                {% endif %}
             </header>
 
             <section class="analytics-toolbar card trader-toolbar" aria-label="Trader history filters">
@@ -23,6 +37,7 @@
                 <div class="analytics-filter-group"><span class="analytics-filter-label">Chain</span><div class="tabs" id="trader-chain-tabs">
                     <button class="tab-button active" data-chain="all">All</button><button class="tab-button" data-chain="hyperevm">HyperEVM</button><button class="tab-button" data-chain="ethereum">Ethereum</button>
                 </div></div>
+                {% include 'partials/trader_share.html' %}
                 <div class="analytics-data-status" id="trader-status" role="status">Loading recorded history…</div>
             </section>
 
@@ -34,8 +49,17 @@
                 <div class="hero-kpi"><div class="hero-kpi-label">Executions</div><div class="hero-kpi-value" id="trader-trades">—</div><div class="hero-kpi-sub">recorded in this view</div></div>
             </section>
 
+            <section class="td-panel td-profile-section" id="trader-positioning" aria-labelledby="profile-mix-heading">
+                <div class="td-heading-row"><h2 id="profile-mix-heading">Positioning vs. Rysk sellers</h2>
+                    <div class="tabs" id="profile-lenses" role="group" aria-label="Positioning measure"><button class="tab-button active" type="button" data-profile-lens="activity">Executed in window</button><button class="tab-button" type="button" data-profile-lens="open">Open now</button></div>
+                </div>
+                <p id="profile-mix-basis">Call and put shares of strike notional.</p>
+                <div id="profile-mix-rows" aria-live="polite"></div>
+                <div id="profile-open-assets"></div>
+            </section>
+
             <section class="card trader-visuals" aria-labelledby="trader-visuals-title">
-                <div class="section-heading"><div><h2 id="trader-visuals-title">Execution profile</h2><p class="card-subtitle">Full-window activity; selecting a point narrows the recorded tape.</p></div><div class="tabs" id="trader-metric-tabs"><button class="tab-button active" data-trader-metric="notional" type="button">Notional</button><button class="tab-button" data-trader-metric="premium" type="button">Premium</button></div><button id="trader-clear-filters" class="rysk-chart-control" type="button" hidden>Clear selection</button></div>
+                <div class="section-heading"><div><h2 id="trader-visuals-title">Execution profile</h2><p class="card-subtitle">Select a date or asset to narrow the execution history.</p></div><div class="tabs" id="trader-metric-tabs"><button class="tab-button active" data-trader-metric="notional" type="button">Notional</button><button class="tab-button" data-trader-metric="premium" type="button">Premium</button></div><button id="trader-clear-filters" class="rysk-chart-control" type="button" hidden>Clear selection</button></div>
                 <div class="chart-controls" aria-label="Execution filters">
                     <label>Asset <select id="trader-symbol-filter" class="account-filter"><option value="">All assets</option></select></label>
                     <label>From <input id="trader-from-filter" type="date"></label>
@@ -51,17 +75,17 @@
 
             <div class="act-divider" id="trader-executions"><div class="act-title">Recorded executions</div><div class="act-subtitle">Historical trade tape only</div></div>
             <section class="card trader-trades-card">
-                <p class="card-subtitle trader-apr-note">Entry APR annualizes premium at trade entry; it is not realized profit or a return forecast.</p>
+                <p class="card-subtitle trader-apr-note">Entry APR annualizes the premium at trade entry. Settlement and fees affect realized returns.</p>
                 <div id="trader-trades-loading" class="loading">Loading executions…</div>
                 <div id="trader-trades-content" hidden>
-                    <div class="trader-table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Chain</th><th>Asset</th><th>Type</th><th>Strike</th><th>Quantity</th><th>Premium</th><th>Notional</th><th>Entry APR</th><th>Expiry</th><th>Outcome</th></tr></thead><tbody id="trader-trades-body"></tbody></table></div>
+                    <div class="trader-table-wrap"><table class="data-table"><thead><tr><th>Date (UTC)</th><th>Chain</th><th>Asset</th><th>Type</th><th>Strike</th><th>Quantity</th><th>Premium</th><th>Notional</th><th>Entry APR</th><th>Expiry</th><th>Outcome</th></tr></thead><tbody id="trader-trades-body"></tbody></table></div>
                     <div class="trader-pagination" id="trader-pagination"></div>
                 </div>
             </section>
             {% include 'partials/footer.html' %}
         </main>
     </div>
-    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <script async src="https://cdn.plot.ly/plotly-2.26.0.min.js" id="profile-chart-library"></script>
     <script src="{{ url_for('static', filename='js/utils.js') }}"></script>
     <script src="{{ url_for('static', filename='js/trader.js') }}"></script>
 </body>

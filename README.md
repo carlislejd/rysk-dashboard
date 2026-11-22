@@ -13,6 +13,8 @@ Web dashboard and agent-friendly CLI for managing Rysk option positions.
 
 - **Overview** brings recorded flow, a market brief, upcoming expiries, and latest trades together. The latest observed trade date is shown explicitly; the page does not imply historical data is live.
 - **Portfolio** accepts up to ten public wallet addresses, preserving combined and per-wallet analysis without a wallet signature.
+- **Traders** ranks verified option sellers and opens their public wallet profiles. Compare calls and puts across recorded open exposure or executions in a selected window.
+- **Connect your agent** at /docs#connect-agent builds a read-only request for the selected view. Copy the prompt, Python or cURL example, or run the request in the browser. The request catalog is available at /openapi.json and the agent guide at /agents.md.
 - **Research** retains the historical premium surface, strategy mix, volatility, and yield analytics.
 - Use **Quick find** or **⌘K / Ctrl+K** to jump between workflows and search plain-language metric definitions.
 - Search the asset explorer by symbol or chain, open an asset's Strike Lens, or export the latest trade table as CSV.
@@ -245,10 +247,10 @@ Safety behavior:
 
 ## Wallet retention cohorts
 
-Research → **Wallet Retention** shows monthly option-seller cohorts as return
+Traders → **Wallet retention** shows monthly option-seller cohorts as return
 percentages, without participant counts. Month 1 is the first
 **observed attributed** sale, not a proven first-ever trade. Cohorts use all
-stored history, independent of the Research window; the chain filter applies.
+stored history, across all entry dates on the selected network.
 The same wallet address is counted once across chains in the All view; chain
 views measure first observed activity on that chain. Wallets are not people.
 The API is `GET /api/analytics/retention?chain_id=999` (omit the filter for all).
@@ -258,43 +260,35 @@ proofs remain in the local database for internal analysis and auditing. The
 retention response includes a sanitized per-chain trade audit against that
 same Global trades table, without participant totals or owner addresses.
 
-### Anonymous trader analytics
+### Public trader directory
 
-Research also includes notional and premium leaderboards, fixed APR bands,
-repeat-activity segments, and concentration shares. The endpoint is
-`GET /api/analytics/participants?days=365&chain_id=999`; `days=0` means all
-history, and omitting `chain_id` combines chains. These views follow the
-Research window, unlike retention. All percentage shares use verified
-attributed activity in the selected window, with attribution coverage shown.
+Open `/traders` to rank verified short-option owners by executed strike
+notional, gross premium or execution count. Search by address. A profile at
+`/traders/<wallet>` links the recorded trades to their on-chain receipts and
+compares its call/put mix with all verified sellers on the selected network.
+Activity uses the selected entry window. Open exposure includes all recorded
+unexpired, unsettled positions, across entry dates.
 
-Leaderboards show only the top ten stable aliases, amounts,
-and weighted entry APR. APR uses annualizable premium divided by total
-strike-notional-days, annualized over 365 days; it is not realized profit.
-Trader APR bands are under 10%, 10–25%, 25–50%, 50–100%, and 100%+, with an
-Unclassified category for traders without an annualizable result. Activity
-segments distinguish one trade, repeat trades in one UTC calendar month, and
-trades in multiple UTC months within the selected window.
+`GET /api/traders?days=365&chain_id=999&sort=premium` serves the directory.
+Use `q`, `page` and `limit` for search and pagination. `days=0` includes all
+stored history. Omit `chain_id` for both networks. `GET /api/traders/<wallet>`
+serves verified history, position mix and peer comparisons. The ranking
+addresses come from verified short-owner proofs. Trade contract addresses
+and transaction senders serve different roles.
 
-Set `PARTICIPANT_ALIAS_SECRET` to a persistent random secret on the web service.
-`render.yaml` generates it for Blueprint-managed provisioning. Existing
-services must add it to their Render environment before deploying this feature.
-Keep it stable across deploys: rotating it changes every alias. Missing secret
-configuration disables rankings while leaving aggregate analytics available.
-Aliases are keyed hashes of normalized wallet addresses, consistent across
-chains and periods. There is no public address-to-alias lookup. On-chain
-transactions remain independently traceable; these are presentation aliases,
-not a guarantee of anonymity.
+The market comparison at `GET /api/traders/market-comparison?asset=BTC`
+also accepts ETH and an optional Rysk network. It compares option quantity
+across each venue’s own calls and puts. Rysk uses coin-equivalent wrapped
+symbols. Deribit uses the coin-settled BTC or ETH option book and reports
+open interest with an eight-hour delay. Each side shows its source time.
+Exchange snapshots are shared for five minutes per process, with the last
+successful book available for up to a day during interruptions.
+[Deribit book summary](https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency)
 
-Labels use eight characters, such as `Trader A1B2C3D4`. The complete keyed
-identity is used in profile URLs, so shortening the visible label does not
-make routing ambiguous. Click an alias in Research or Global transactions to
-open `/trader/<opaque-id>`, an anonymous historical record with chain/window
-filters and paginated executions. Its API is
-`GET /api/analytics/traders/<opaque-id>?days=0&page=1&limit=50` (optional
-`chain_id`). It returns verified attributed trades, historical notional,
-premium and entry APR; neither owner addresses nor transaction hashes are
-returned by the profile API. It is separate from the wallet-based live
-Portfolio page. Trade counts remain available; participant totals do not.
+The existing `/api/analytics/participants`, `/trader/<opaque-id>` and
+`/api/analytics/traders/<opaque-id>` routes retain their alias-based responses.
+Keep `PARTICIPANT_ALIAS_SECRET` stable for those links. Verified-address profiles
+and the public wallet directory work independently of that secret.
 
 ### Interactive visual summaries
 
@@ -326,15 +320,11 @@ cached for five minutes; an outage uses the last successful listing or the
 documented initial listing snapshot, with a visible stale-listing notice.
 Historical protocol totals and stored trades are preserved.
 
-Internally, 20 distinct traders are required for rankings and participant-based
-percentages. Each segment and retention cohort must meet this minimum; pooled
-retention summaries use their pooled eligible denominator. Suppressed values
-show **Limited history**, without redistributing their shares. Concentration
-requires 100 traders and uses rounded-up group sizes for the top 1%, 5%, and
-10%, ranking notional and premium independently. Exact participant counts stay
-internal and are omitted from public JSON, labels, and tooltips. Trade counts
-and financial amounts remain available. All analytics reuse the daily Render
-refresh and persisted owner proofs; no additional backfill or scheduler runs.
+A segment or retention cohort needs 20 distinct traders to report a
+percentage. Pooled retention summaries use their eligible denominator.
+Concentration requires 100 traders and rounds each leading group up to a
+whole trader. Premium and notional are ranked independently. The directory
+and cohorts reuse the daily Render refresh and persisted owner proofs.
 
 Run the incremental daily pipeline:
 
