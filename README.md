@@ -276,13 +276,25 @@ serves verified history, position mix and peer comparisons. The ranking
 addresses come from verified short-owner proofs. Trade contract addresses
 and transaction senders serve different roles.
 
-The market comparison at `GET /api/traders/market-comparison?asset=BTC`
-also accepts ETH and an optional Rysk network. It compares option quantity
-across each venue’s own calls and puts. Rysk uses coin-equivalent wrapped
-symbols. Deribit uses the coin-settled BTC or ETH option book and reports
-open interest with an eight-hour delay. Each side shows its source time.
-Exchange snapshots are shared for five minutes per process, with the last
-successful book available for up to a day during interruptions.
+The **Seller strategy mix** section uses `GET /api/traders/market-comparison?asset=BTC`.
+It also accepts ETH and an optional Rysk `chain_id`. Compare `rysk` with
+`rysk.week_ago` to see how the mix of open covered calls and cash-secured
+puts changed for the same asset and network. Both dates use underlying option
+quantity, including coin-equivalent wrappers. For puts this measures the BTC
+or ETH the seller could buy at strike. Each strategy’s share uses the combined
+quantity for that date. A percentage-point change requires a recorded baseline
+and defined shares at both dates. Check `rysk.is_stale` and `rysk.evaluated_at`
+for the observation time.
+
+Deribit supplies broader market context through outstanding coin-settled BTC
+or ETH options across expiries. Each contract counts once and has both a long
+and a short. Its open interest gives no breakdown by seller collateral or
+hedges, so it cannot establish covered-writing activity or directional sentiment.
+The Rysk network filter applies only to Rysk. Deribit reports open interest
+with an eight-hour delay. `deribit.oi_as_of` gives the effective time and
+`deribit.status` identifies cached or unavailable data. Each process refreshes
+the shared exchange snapshot every five minutes on request and can serve a
+cached book for up to a day during interruptions.
 [Deribit book summary](https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency)
 
 The existing `/api/analytics/participants`, `/trader/<opaque-id>` and

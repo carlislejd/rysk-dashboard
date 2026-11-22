@@ -60,9 +60,14 @@ REQUESTS = (
     operation("alias", "Trader intelligence", "Profile by legacy trader ID", "/api/analytics/traders/{trader_id}",
               "Summarize this trader’s recorded activity, largest positions and settlement outcomes across the selected window.",
               (TRADER_ID, DAYS, CHAIN, SYMBOL, page_limit(100), PAGE, *DATE_RANGE)),
-    operation("comparison", "Trader intelligence", "Options market comparison", "/api/traders/market-comparison",
-              "Compare the Rysk and Deribit call and put mix for this asset. State each side’s measurement basis, observation time and available coverage.",
-              (parameter("asset", "Underlying", {"type": "string", "enum": ["BTC", "ETH"]}, example="BTC"), CHAIN)),
+    operation("comparison", "Trader intelligence", "Rysk seller strategies", "/api/traders/market-comparison",
+              "How has Rysk’s mix of covered calls and cash-secured puts changed since a week ago? "
+              "Use the same asset and network at both dates. Report open option quantities in BTC or ETH and changes in share in percentage points. "
+              "Report a change only when rysk.week_ago.baseline_available is true and both dates have defined shares. "
+              "Use Deribit only for context on outstanding calls and puts. Every open contract has a buyer and a seller. "
+              "The public book cannot identify covered writers or establish directional sentiment. Give the observation time for each figure.",
+              (parameter("asset", "Underlying", {"type": "string", "enum": ["BTC", "ETH"]}, example="BTC"),
+               {**CHAIN, "description": "Rysk network for both dates. Deribit covers the exchange-wide coin-settled option book."})),
     operation("protocol", "Protocol activity", "Protocol overview", "/api/global/protocol-overview",
               "Summarize traded notional, gross premium and the largest assets. Report the window and whether a prior-period comparison is available.",
               (parameter("days", "Activity window in days", {"type": "integer", "enum": [7, 30, 90]}, example=30), CHAIN)),

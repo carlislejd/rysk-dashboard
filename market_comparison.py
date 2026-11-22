@@ -1,4 +1,4 @@
-"""Compare the call/put mix using underlying coin units on each venue."""
+"""Compare Rysk's written strategies over time and provide Deribit contract context."""
 
 import math
 import threading
@@ -10,6 +10,8 @@ from flask import Blueprint, current_app, jsonify, request
 
 from chain_metadata import parse_chain_filter, require_supported_network
 from db import get_db
+from observability import collection_status
+from protocol_services import FRESHNESS_SECONDS
 
 
 market_comparison = Blueprint("market_comparison", __name__)
@@ -19,13 +21,22 @@ RYSK_SYMBOLS = {"BTC": ("BTC", "UBTC", "WBTC"), "ETH": ("ETH", "UETH", "WETH")}
 CACHE_SECONDS = 300
 MAX_STALE_SECONDS = 86400
 OI_DELAY_SECONDS = 8 * 3600
+WEEK_SECONDS = 7 * 86400
+METHODOLOGY = {
+    "rysk": "Shares of recorded open underlying quantity written as covered calls or cash-secured puts. "
+            "Both Rysk snapshots use the same symbols, network filter and scheduled expiry rule.",
+    "deribit": "Open interest in coin-settled options by contract type across available expiries. "
+               "Each outstanding contract pairs one long with one short and counts once.",
+    "deribit_writer_strategy_identifiable": False,
+    "supports_directional_inference": False,
+}
 _snapshots = {}
 _retry_after = {}
 _locks = {asset: threading.Lock() for asset in RYSK_SYMBOLS}
 
 
 def _mix(calls, puts):
-    total = calls + puts
+    total = None if calls is None or puts is None else calls + puts
     return {
         "call_units": calls, "put_units": puts,
         "call_share_pct": 100 * calls / total if total else None,
@@ -59,6 +70,7 @@ def _deribit_snapshot(asset, data, fetched_at):
     return {
         **_mix(sides["C"], sides["P"]),
         "fetched_at": fetched_at, "book_timestamp": min(snapshot_times),
+        "oi_as_of": min(snapshot_times) - OI_DELAY_SECONDS,
         "oi_delay_seconds": OI_DELAY_SECONDS, "instrument_count": len(snapshot_times),
     }
 
@@ -85,23 +97,61 @@ def deribit_mix(asset):
         return {**snapshot, "status": status}
 
 
+def _written_at(conn, scope, args, at, now):
+    """Reconstruct open writings at an instant from the current execution archive."""
+    rows = conn.execute(
+        f"""SELECT is_put, quantity_f, expiry, outcome FROM trades
+              WHERE {scope} AND created_at <= ? AND expiry > ?""", [*args, at, at]
+    )
+    units = [0.0, 0.0]
+    unknown = set()
+    missing = ambiguous = 0
+    for row in rows:
+        side = row["is_put"]
+        # Outcomes normally arrive after expiry. An early outcome rules out an
+        # open position today but gives no close timestamp for a historical cut.
+        if row["outcome"] is not None and row["expiry"] > now:
+            if at < now:
+                ambiguous += 1
+                unknown.add(side)
+            continue
+        quantity = row["quantity_f"]
+        if not isinstance(quantity, (float, int)) or not math.isfinite(quantity) or quantity <= 0:
+            missing += 1
+            unknown.add(side)
+            continue
+        units[side] += quantity
+    return {**_mix(None if 0 in unknown else units[0], None if 1 in unknown else units[1]),
+            "missing_quantity_count": missing, "ambiguous_close_count": ambiguous}
+
+
 def rysk_mix(conn, asset, chain_id, now):
     symbols = RYSK_SYMBOLS[asset]
-    where = "symbol COLLATE NOCASE IN (?, ?, ?) AND created_at <= ?"
-    args = [*symbols, now]
+    scope = "symbol COLLATE NOCASE IN (?, ?, ?)"
+    args = list(symbols)
     if chain_id is not None:
-        where += " AND chain_id = ?"
+        scope += " AND chain_id = ?"
         args.append(chain_id)
-    rows = conn.execute(
-        f"""SELECT is_put, MAX(created_at) AS last_trade,
-                   SUM(CASE WHEN expiry > ? AND outcome IS NULL THEN quantity_f ELSE 0 END) AS units
-              FROM trades WHERE {where} GROUP BY is_put""", [now, *args]
-    ).fetchall()
-    sides = {row["is_put"]: row["units"] or 0.0 for row in rows}
+    bounds = f"SELECT MIN(created_at), MAX(created_at) FROM trades WHERE {scope} AND created_at <= ?"
+    first, latest = conn.execute(bounds, [*args, now]).fetchone()
+    history = collection_status(conn, now)["history"]
+    synced = history["synced_through"]
+    through = min(synced, now) if synced is not None else latest
+    threshold = history["stale_after_seconds"] if synced is not None else FRESHNESS_SECONDS
+    stale = through is None or now - through > threshold or history["latest_sync_succeeded"] is False
+    end = through if stale and through is not None else now
+    if latest is not None and latest > end:
+        # A partial sync can insert later rows without advancing its successful cursor.
+        first, latest = conn.execute(bounds, [*args, end]).fetchone()
+    start = end - WEEK_SECONDS
+    baseline = first is not None and first <= start
+    prior = (_written_at(conn, scope, args, start, now) if baseline else
+             {**_mix(None, None), "missing_quantity_count": None, "ambiguous_close_count": None})
     return {
-        **_mix(sides.get(0, 0.0), sides.get(1, 0.0)),
-        "latest_execution": max((row["last_trade"] for row in rows), default=None),
-        "evaluated_at": now, "symbols": symbols,
+        **_written_at(conn, scope, args, end, now),
+        "latest_execution": latest, "evaluated_at": end, "symbols": symbols,
+        "history_from": first, "source_through": through, "is_stale": stale,
+        "week_ago": {"at": start, "baseline_available": baseline, **prior},
     }
 
 
@@ -117,9 +167,11 @@ def compare_markets():
         return jsonify(success=False, error=str(exc)), 400
     try:
         with closing(get_db()) as conn:
+            # The collector may import a batch while the two cuts are being read.
+            conn.execute("BEGIN")
             rysk = rysk_mix(conn, asset, chain_id, int(time.time()))
     except Exception:
         current_app.logger.exception("Rysk market comparison unavailable")
         return jsonify(success=False, error="Recorded market data unavailable"), 503
     return jsonify(success=True, asset=asset, chain_id=chain_id, unit=asset,
-                   rysk=rysk, deribit=deribit_mix(asset))
+                   rysk=rysk, deribit=deribit_mix(asset), methodology=METHODOLOGY)

@@ -1,19 +1,29 @@
 <section class="card market-compare" id="market-comparison" aria-labelledby="compare-title">
     <div class="chart-title-row">
-        <div><h2 id="compare-title">The wider options market</h2>
-        <p class="card-subtitle">Call and put shares of outstanding option quantity, measured in the underlying coin.</p></div>
-        <div class="tabs" role="group" aria-label="Benchmark asset">
+        <div>
+            <h2 id="compare-title">Rysk seller strategies</h2>
+            <p class="compare-intro">Compare the open book with seven days ago, measured in the amount of BTC or ETH the contracts cover.</p>
+        </div>
+        <div class="tabs" role="group" aria-label="Underlying asset">
             <button type="button" class="tab-button active" data-compare-asset="BTC" aria-pressed="true">BTC</button>
             <button type="button" class="tab-button" data-compare-asset="ETH" aria-pressed="false">ETH</button>
         </div>
     </div>
-    <div class="compare-venues" aria-live="polite" aria-busy="true">
-        <div data-venue="rysk"><h3>Rysk <small>Recorded open options</small></h3><p>Loading recorded exposure…</p></div>
-        <div data-venue="deribit"><h3>Deribit <small>Exchange open interest</small></h3><p>Loading exchange data…</p></div>
+    <div class="compare-layout" aria-live="polite" aria-busy="true">
+        <div class="compare-writers">
+            <div id="compare-rysk"><p class="compare-note">Reading the recorded seller book…</p></div>
+            <p class="compare-observation" id="compare-rysk-time"></p>
+        </div>
+        <aside class="compare-reference" aria-labelledby="compare-deribit-title">
+            <h3 id="compare-deribit-title">Deribit open interest</h3>
+            <p>Each open contract pairs one buyer with one seller. Counting only the short side gives the same call and put totals. Sellers’ collateral, hedges and net directional exposure remain unknown.</p>
+            <div id="compare-deribit"><p class="compare-note">Reading exchange open interest…</p></div>
+        </aside>
     </div>
-    <details class="compare-method"><summary>How to read this comparison</summary>
-        <p>Rysk sums unexpired, unsettled executions on the selected network across the BTC, UBTC and WBTC symbols or the ETH, UETH and WETH symbols. Deribit sums open interest across expiries of its BTC- or ETH-settled options and publishes it with an eight-hour delay. Each venue’s denominator is its own call plus put quantity. Every contract has a buyer and a seller, so these shares alone cannot establish directional sentiment.</p>
-        <a href="https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency" target="_blank" rel="noopener noreferrer">Deribit data definition</a>
+    <button id="compare-retry" type="button" class="td-button" hidden>Retry data</button>
+    <details class="compare-method"><summary>Sources and calculation</summary>
+        <p>Rysk groups unexpired, unsettled options by underlying across all entry dates on the selected network. The BTC group includes BTC, UBTC and WBTC. The ETH group includes ETH, UETH and WETH. Each strategy’s share uses the underlying option quantity in both strategies combined. The earlier snapshot uses the same asset group and network. <a href="https://docs.rysk.finance/getting-started/protocol-and-product/how-it-works" target="_blank" rel="noopener noreferrer">How Rysk strategies work</a></p>
+        <p>Deribit reports open interest in its coin-settled BTC or ETH options across strikes and expiries with an eight-hour delay. The Rysk network filter applies only to the seller book. <a href="https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency" target="_blank" rel="noopener noreferrer">Deribit data definition</a></p>
     </details>
 </section>
 <script defer src="{{ url_for('static', filename='js/market-comparison.js') }}"></script>
