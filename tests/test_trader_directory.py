@@ -64,6 +64,7 @@ class TestTraderDirectory(unittest.TestCase):
             self.assertEqual(data["totals"]["trade_count"], data["positioning"]["open"]["trade_count"])
             top = data["leaderboard"]["rows"][0]
             self.assertEqual(top["wallet"], address(23))
+            self.assertEqual(top["chain_ids"], [1])
             self.assertEqual(top["profile_url"], "/traders/" + address(23))
             self.assertIsNone(top["alias"])
             self.assertTrue(data["leaderboard"]["has_next"])
@@ -101,8 +102,12 @@ class TestTraderDirectory(unittest.TestCase):
         self.assertEqual(data["leaderboard"]["status"], "ready")
         self.assertEqual(len(data["leaderboard"]["rows"]), 2)
         self.assertEqual(data["activity_segments"][0]["status"], "limited_history")
+        # Includes older still-open entries and unverified executions on this chain.
+        self.assertEqual(data["positioning"]["open_coverage"], {"total_trades": 4, "attributed_trades": 3})
         public = self.client.get("/api/traders/" + owner + query + "&symbol=SOL&limit=1").get_json()
         self.assertEqual(public["identity"]["wallet"], owner)
+        self.assertEqual(public["identity"]["chain_ids"], [1, 999])
+        self.assertEqual(data["leaderboard"]["rows"][0]["chain_ids"], [1])
         self.assertEqual(public["pagination"]["total"], 0)
         position = public["positioning"]
         self.assertEqual(position["open"]["notional"], 1050)

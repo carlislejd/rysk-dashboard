@@ -209,7 +209,7 @@ def _participant_snapshot(
     cursor = conn.execute(
         f"""
         SELECT t.created_at,t.expiry,t.notional_f,t.premium_f,t.apr_f,t.is_put,t.outcome,
-               {"t.symbol," if directory else ""}
+               {"t.symbol,t.chain_id," if directory else ""}
                CASE WHEN w.status='verified_short_owner'
                      {"AND " + VALID_OWNER if directory else ""}
                     THEN w.wallet END AS wallet
@@ -238,7 +238,11 @@ def _participant_snapshot(
         wallet = str(row["wallet"]).lower()
         if wallet not in by_wallet:
             by_wallet[wallet] = {"aggregate": _new_aggregate(), "months": set(), "last_trade_at": 0}
+            if directory:
+                by_wallet[wallet]["chain_ids"] = set()
         member = by_wallet[wallet]
+        if directory and row["chain_id"] is not None:
+            member["chain_ids"].add(row["chain_id"])
         _add_row(member["aggregate"], row)
         member["months"].add(_month(row["created_at"]))
         member["last_trade_at"] = max(member["last_trade_at"], row["created_at"])
@@ -260,6 +264,7 @@ def _participant_snapshot(
         if directory:
             entry["rank_details"] = {
                 "wallet": wallet,
+                "chain_ids": sorted(member["chain_ids"]),
                 "trade_count": metrics["trade_count"],
                 "call_notional": metrics["call_notional"],
                 "put_notional": metrics["put_notional"],

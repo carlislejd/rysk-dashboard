@@ -65,3 +65,24 @@ assert.match(node('open-positions-container').innerHTML, /SOL/);
 assert.match(node('open-positions-container').innerHTML, /HYPE/);
 
 console.log('portfolio visual filters: ok');
+
+const exposure = vm.runInContext(`summarizeOpenExposure([
+    {symbol: 'ETH', notional: 100, days_to_expiry: 0},
+    {symbol: 'BTC', notional: 200, days_to_expiry: 7},
+    {symbol: 'ETH', notional: 900, days_to_expiry: null},
+    {symbol: 'ETH', notional: 300, days_to_expiry: 8},
+    {symbol: 'BTC', notional: null, days_to_expiry: 4}
+])`, context);
+assert.equal(exposure.due, 300);
+assert.equal(exposure.dated, 600);
+assert.equal(exposure.total, 1500);
+assert.equal(exposure.omitted, 2);
+assert.equal(exposure.largest[0], 'ETH');
+assert.equal(vm.runInContext('expiryBucket({days_to_expiry: null})', context), null);
+vm.runInContext(`positionsAssetSummary = [
+    {symbol:'KHYPE', chain_id:1, current_price:60},
+    {symbol:'KHYPE', chain_id:999, current_price:70},
+]`, context);
+assert.equal(vm.runInContext("positionMoneyness({symbol:'kHYPE', chain_id:999, type:'Call', strike:65})", context), 'In the money');
+assert.equal(vm.runInContext("positionMoneyness({symbol:'kHYPE', chain_id:1, type:'Call', strike:65})", context), 'Out of the money');
+assert.equal(vm.runInContext("positionMoneyness({symbol:'kHYPE', type:'Call', strike:65})", context), '—');

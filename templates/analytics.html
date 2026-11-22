@@ -9,68 +9,22 @@
         if (movedSection) location.replace('/traders' + location.search + movedSection);
     </script>
     {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/analysis-views.css') }}">
 </head>
 <body data-page="analytics">
-{% set page = 'analytics' %}{% set page_label = 'Research' %}{% set jumps = [('act-flow', 'Protocol flow'), ('act-surface', 'Premium surface'), ('act-volatility', 'Volatility'), ('act-yield', 'Yield mix')] %}
+{% set page = 'analytics' %}{% set page_label = 'Research' %}{% set jumps = [] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
 
         <main id="workspace" tabindex="-1" class="container app-main analytics-page">
             <header>
                 {% include 'partials/topbar.html' %}
-                <div class="page-intro"><div><div class="page-eyebrow"><span></span> THE RESEARCH DESK</div><h1>Follow the evidence.<br><em>Understand the edge.</em></h1><p class="page-description">Historical executions, pricing patterns, and the context behind the yield.</p></div><a class="intro-link" href="/traders">Explore traders</a></div>
+                <div class="page-intro research-intro"><div><h1>Premium <em>research</em></h1><p class="page-description">Compare what sellers collected, then explore how asset, strike and time to expiry shaped the premium.</p></div></div>
             </header>
-
-            <section class="analytics-masthead">
-                <div class="analytics-masthead-copy">
-                    <div class="analytics-eyebrow">YOUR RESEARCH SET</div>
-                    <h2>Past executions. Better questions.</h2>
-                    <p>Compare trade activity, historical premiums, and price volatility.</p>
-                </div>
-                <div class="analytics-masthead-aside">
-                    <span class="method-chip">Historical executions</span>
-                    <span class="method-chip">Previous closing prices</span>
-                    <span class="method-chip">Calls + puts</span>
-                    <div class="signal-line"><span></span> Based on recorded trades</div>
-                </div>
-            </section>
-
-            <section class="hero-kpis analytics-kpis" id="analytics-kpis">
-                <div class="hero-kpi" data-slot="primary">
-                    <div class="hero-kpi-label">Observed Notional</div>
-                    <div class="hero-kpi-value" id="analytics-notional">—</div>
-                    <div class="hero-kpi-sub" id="analytics-notional-sub">&nbsp;</div>
-                </div>
-                <div class="hero-kpi">
-                    <div class="hero-kpi-label">Premium</div>
-                    <div class="hero-kpi-value" id="analytics-premium">—</div>
-                    <div class="hero-kpi-sub" id="analytics-premium-sub">&nbsp;</div>
-                </div>
-                <div class="hero-kpi">
-                    <div class="hero-kpi-label">Premium Yield</div>
-                    <div class="hero-kpi-value" id="analytics-yield">—</div>
-                    <div class="hero-kpi-sub" id="analytics-yield-sub">premium / strike notional</div>
-                </div>
-                <div class="hero-kpi">
-                    <div class="hero-kpi-label">Annualized Yield</div>
-                    <div class="hero-kpi-value" id="analytics-apr">—</div>
-                    <div class="hero-kpi-sub" id="analytics-apr-sub">&nbsp;</div>
-                </div>
-                <div class="hero-kpi">
-                    <div class="hero-kpi-label">Avg Trade Duration</div>
-                    <div class="hero-kpi-value" id="analytics-tenor">—</div>
-                    <div class="hero-kpi-sub">entry to expiry, weighted by trade size</div>
-                </div>
-            </section>
-
-            <nav class="act-nav analytics-act-nav" id="analytics-act-nav">
-                <a href="#act-flow" data-act="act-flow" class="active">Protocol Flow</a>
-                <a href="#act-surface" data-act="act-surface">Premium Surface</a>
-                <a href="#act-volatility" data-act="act-volatility">Volatility</a>
-                <a href="#act-yield" data-act="act-yield">Yield Mix</a>
+            <nav class="research-views" aria-label="Research views">
+                <a href="#act-yield">Premium benchmarks</a><a href="#act-surface">Strike lab</a><a href="#act-flow">Trading flow</a><a href="#act-volatility">Volatility</a>
             </nav>
-
-            <div class="analytics-toolbar card">
+            <div class="analytics-toolbar research-toolbar">
                 <div class="analytics-filter-group">
                     <span class="analytics-filter-label">Window</span>
                     <div class="tabs" id="analytics-range-tabs">
@@ -80,84 +34,47 @@
                         <button class="tab-button" data-days="0">All</button>
                     </div>
                 </div>
-                <div class="analytics-filter-group">
-                    <span class="analytics-filter-label">Chain</span>
+                <div class="analytics-filter-group" id="research-chain-group">
+                    <span class="analytics-filter-label">Network</span>
                     <div class="tabs" id="analytics-chain-tabs">
                         <button class="tab-button active" data-chain="all">All</button>
                         <button class="tab-button" data-chain="hyperevm">HyperEVM</button>
                         <button class="tab-button" data-chain="ethereum">Ethereum</button>
                     </div>
                 </div>
-                <div class="analytics-data-status" id="analytics-data-status">Loading research set…</div>
+                <div class="analytics-data-status" id="analytics-data-status" role="status">Loading observations…</div>
             </div>
 
-            <div class="act-divider" id="act-flow">
-                <div class="act-title">Protocol Flow</div>
-                <div class="act-subtitle">See which assets account for the most trading activity</div>
-            </div>
-
-            <section class="card analytics-chart-card analytics-feature-card">
-                <div class="chart-title-row">
-                    <div>
-                        <div class="analytics-eyebrow">CAPITAL ROTATION</div>
-                        <h2>Trading Activity Over Time</h2>
-                        <p class="card-subtitle">Daily trade size by asset (UTC). Notional is strike price multiplied by option quantity.</p>
-                    </div>
-                    <div class="chart-stat" id="stream-leader">—</div>
+            <section id="act-yield" data-research-panel aria-labelledby="yield-title">
+                <div class="research-benchmark">
+                    <div class="benchmark-intro"><h2 id="yield-title">Premium per <em>$10,000</em> written</h2>
+                    <p>Gross premium at entry for each $10,000 of traded strike notional. Average time to expiry is weighted by strike notional.</p></div>
+                    <div id="research-comparison" class="research-comparison" aria-live="polite"><p>Reading recorded premiums…</p></div>
                 </div>
-                <div id="notional-stream-loading" class="loading">Building notional stream…</div>
-                <div id="notional-stream-chart" class="chart-container analytics-tall-chart"></div>
-            </section>
-
-            <section class="card analytics-chart-card analytics-feature-card">
-                <div class="chart-title-row">
-                    <div>
-                        <div class="analytics-eyebrow">STRATEGY MIX</div>
-                        <h2>Strategy Share Over Time</h2>
-                        <p class="card-subtitle">Share of covered calls and cash-secured puts each day. Choose trade count or trade size (notional). The badge summarizes the selected period.</p>
+                <section class="card research-chart">
+                    <div class="research-chart-head"><div><h2 id="yield-chart-title">Premium yield by asset</h2>
+                        <p class="card-subtitle" id="yield-chart-description">Premium as a share of traded strike notional, split by option type.</p></div>
+                        <label class="research-chart-control">Compare by
+                            <select id="yield-chart-choice" class="chart-select">
+                                <option value="strategy-yield-chart">Asset &amp; strategy</option><option value="tenor-chart">Annualized yield by tenor</option><option value="efficiency-chart">Entry vs. annualized yield</option>
+                            </select>
+                        </label>
                     </div>
-                    <div class="chart-title-controls">
-                        <div class="chart-stat" id="strategy-mix-summary">—</div>
-                        <div class="tabs" id="strategy-mix-tabs">
-                            <button class="tab-button" data-strategy-mix="count">Trade count</button>
-                            <button class="tab-button active" data-strategy-mix="notional">Trade size ($)</button>
-                        </div>
-                    </div>
-                </div>
-                <div id="strategy-mix-loading" class="loading">Building strategy mix…</div>
-                <div id="strategy-mix-chart" class="chart-container analytics-medium-chart"></div>
+                    <div id="strategy-yield-chart" class="chart-container analytics-medium-chart"></div>
+                    <div id="tenor-chart" class="chart-container analytics-medium-chart" hidden></div>
+                    <div id="efficiency-chart" class="chart-container analytics-medium-chart" hidden></div>
+                    <p class="card-subtitle listing-coverage" data-tradeable-note></p>
+                </section>
             </section>
-
-            <div class="analytics-grid analytics-grid-2">
-                <section class="card analytics-chart-card">
-                    <div class="analytics-eyebrow">CAPITAL EFFICIENCY</div>
-                    <h2>Premium Efficiency</h2>
-                    <p class="card-subtitle" data-tradeable-note></p>
-                    <p class="card-subtitle">Premium yield by asset; bubble size is observed notional.</p>
-                    <div id="efficiency-chart" class="chart-container analytics-medium-chart"></div>
-                </section>
-                <section class="card analytics-chart-card">
-                    <div class="analytics-eyebrow">TERM STRUCTURE</div>
-                    <h2>Annualized Yield by Trade Duration</h2>
-                    <p class="card-subtitle" data-tradeable-note></p>
-                    <p class="card-subtitle">Compare annualized premium yields by days from trade entry to expiry. Values account for trade size and duration.</p>
-                    <div id="tenor-chart" class="chart-container analytics-medium-chart"></div>
-                </section>
-            </div>
-
-            <div class="act-divider" id="act-surface">
-                <div class="act-title">Historical Premium Surface</div>
-                <div class="act-subtitle">Translate a target strike into an observed annualized-yield benchmark</div>
-            </div>
-
+            <div id="act-surface" data-research-panel aria-label="Strike lab" hidden>
             <section class="card premium-lab">
                 <div class="premium-lab-header">
                     <div>
-                        <div class="analytics-eyebrow">HISTORICAL TRADES</div>
-                        <h2>Strike Target Lab</h2>
-                        <p class="card-subtitle">“If the asset price is $60 and my call strike is $63, what did similar trades earn?”</p>
+
+                        <h2>Benchmark a strike</h2>
+                        <p class="card-subtitle">Enter a reference price and strike to find comparable executions at the same distance from the market.</p>
                     </div>
-                    <div class="historical-badge"><span></span> Historical benchmark</div>
+
                 </div>
                 <div class="premium-lab-layout">
                     <div class="premium-lab-controls">
@@ -196,7 +113,7 @@
                         <div class="surface-formula" id="surface-formula">Enter a reference price and target strike.</div>
                     </div>
                     <div class="premium-lab-result" id="surface-result">
-                        <div class="result-kicker">YOUR TARGET</div>
+                        <div class="result-kicker">MATCHING EXECUTIONS</div>
                         <div class="result-otm" id="result-otm">—</div>
                         <div class="result-bucket" id="result-bucket">Waiting for historical surface</div>
                         <div class="result-metrics">
@@ -212,22 +129,53 @@
                 <div id="otm-apr-chart" class="chart-container analytics-tall-chart"></div>
                 <div class="methodology-strip">
                     <span class="methodology-icon">i</span>
-                    <p><strong>How to read this:</strong> Strike distance is measured from the asset’s previous daily closing price on Hyperliquid. Yields are historical comparisons, not live quotes or guaranteed returns. Average duration is weighted by trade size.</p>
+                    <p>Strike distance uses the previous daily close on Hyperliquid. The figures describe premiums at execution. Average duration is weighted by strike notional.</p>
                     <span id="surface-coverage">—</span>
                 </div>
             </section>
 
-            <div class="act-divider" id="act-volatility">
-                <div class="act-title">Price Volatility</div>
-                <div class="act-subtitle">Compare realized volatility across the protocol's core underlyings</div>
             </div>
+            <div id="act-flow" data-research-panel aria-label="Trading flow" hidden>
+            <section class="card analytics-chart-card analytics-feature-card">
+                <div class="chart-title-row">
+                    <div>
+
+                        <h2>Where trading activity went</h2>
+                        <p class="card-subtitle">Daily trade size by asset (UTC). Notional is strike price multiplied by option quantity.</p>
+                    </div>
+                    <div class="chart-stat" id="stream-leader">—</div>
+                </div>
+                <div id="notional-stream-loading" class="loading">Building notional stream…</div>
+                <div id="notional-stream-chart" class="chart-container analytics-tall-chart"></div>
+            </section>
 
             <section class="card analytics-chart-card analytics-feature-card">
                 <div class="chart-title-row">
                     <div>
-                        <div class="analytics-eyebrow">REALIZED VOLATILITY</div>
-                        <h2>HYPE / BTC / ETH</h2>
-                        <p class="card-subtitle">How much daily closing prices varied, expressed as an annual rate. Choose the number of days used in each calculation.</p>
+
+                        <h2>How the strategy mix changed</h2>
+                        <p class="card-subtitle">Daily shares of covered calls and cash-secured puts across recorded executions.</p>
+                    </div>
+                    <div class="chart-title-controls">
+                        <div class="chart-stat" id="strategy-mix-summary">—</div>
+                        <div class="tabs" id="strategy-mix-tabs">
+                            <button class="tab-button" data-strategy-mix="count">Trade count</button>
+                            <button class="tab-button active" data-strategy-mix="notional">Trade size ($)</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="strategy-mix-loading" class="loading">Building strategy mix…</div>
+                <div id="strategy-mix-chart" class="chart-container analytics-medium-chart"></div>
+            </section>
+
+            </div>
+            <div id="act-volatility" data-research-panel aria-label="Volatility" hidden>
+            <section class="card analytics-chart-card analytics-feature-card">
+                <div class="chart-title-row">
+                    <div>
+
+                        <h2>How volatile were the underlyings?</h2>
+                        <p class="card-subtitle">Annualized volatility of daily price changes for HYPE, BTC and ETH. Choose the lookback used for each point.</p>
                     </div>
                     <div class="tabs" id="vol-window-tabs">
                         <button class="tab-button" data-vol-window="3">3d</button>
@@ -240,30 +188,6 @@
                 <div id="volatility-chart" class="chart-container analytics-tall-chart"></div>
             </section>
 
-            <div class="act-divider" id="act-yield">
-                <div class="act-title">Yield Mix</div>
-                <div class="act-subtitle">Compare every covered call and cash-secured put on the same strike-notional basis</div>
-            </div>
-
-            <div class="analytics-grid analytics-grid-risk">
-                <section class="card analytics-chart-card">
-                    <div class="analytics-eyebrow">STRATEGY MIX</div>
-                    <h2>Yield by Strategy</h2>
-                    <p class="card-subtitle" data-tradeable-note></p>
-                    <p class="card-subtitle">Premium as a percentage of trade size. This measures premium income, not total profit after settlement.</p>
-                    <div id="strategy-yield-chart" class="chart-container analytics-tall-chart"></div>
-                </section>
-                <section class="card analytics-rank-card">
-                    <div class="analytics-eyebrow">ASSET SCORECARD</div>
-                    <h2>Most Traded Assets</h2>
-                    <p class="card-subtitle">Ranked by protocol notional in the selected window.</p>
-                    <div id="asset-scorecard" class="analytics-scorecard"></div>
-                </section>
-            </div>
-
-            <div class="analytics-footer-note">
-                <span>RYSK://RESEARCH</span>
-                <p>Based on recorded Rysk trades. Historical yields do not guarantee future quotes or returns.</p>
             </div>
         {% include 'partials/footer.html' %}
     </main>

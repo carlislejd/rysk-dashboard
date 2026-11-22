@@ -67,7 +67,6 @@ function setOpenPositionFilter(next) {
     renderSelectionChips();
     if (marketPulse?.open_exposure) {
         renderOpenExposure(marketPulse.open_exposure);
-        renderExpiryRunway(marketPulse.open_exposure);
     }
     loadOpenPositionDetails();
 }
@@ -123,12 +122,11 @@ function renderSelectionChips() {
     if (openPositionFilters.symbol) openLabels.push(shortSymbol(openPositionFilters.symbol));
     if (openPositionFilters.expiry) openLabels.push(`Expiry ${formatUnixDate(openPositionFilters.expiry)}`);
     if (openPositionFilters.chain_id != null) openLabels.push(chainLabel({ chain_id: openPositionFilters.chain_id }));
-    ['open-exposure-selection', 'expiry-runway-selection'].forEach(id => {
-        const element = document.getElementById(id);
-        if (!element) return;
+    const element = document.getElementById('open-exposure-selection');
+    if (element) {
         element.innerHTML = openLabels.length ? `<span>Showing ${escapeAttr(openLabels.join(' · '))} open positions</span> <button class="text-action" type="button" data-clear-open>Clear</button>` : '';
         element.querySelector('[data-clear-open]')?.addEventListener('click', clearOpenPositionFilters);
-    });
+    }
 }
 
 // ── Helpers ──
@@ -385,9 +383,6 @@ function renderAssetCards() {
         const base = shortSymbol(a.symbol);
         const putPct = a.trade_count > 0 ? ((a.put_count / a.trade_count) * 100).toFixed(0) : 0;
         const callPct = a.trade_count > 0 ? ((a.call_count / a.trade_count) * 100).toFixed(0) : 0;
-        const expiredTotal = a.expired_count || 0;
-        const knownOutcomes = Number(a.returned || 0) + Number(a.assigned || 0);
-        const returnedPct = knownOutcomes > 0 ? `${((a.returned / knownOutcomes) * 100).toFixed(0)}%` : '—';
         return `
             <div class="asset-card" role="button" tabindex="0" aria-label="Inspect ${escapeAttr(a.symbol)} on ${escapeAttr(chainLabel(a))}" data-asset="${escapeAttr(a.symbol)}" data-chain-id="${escapeAttr(a.chain_id ?? '')}">
                 <div class="asset-card-header">
@@ -400,10 +395,6 @@ function renderAssetCards() {
                     <div class="asset-metric"><span class="asset-metric-label">Premium</span><span class="asset-metric-value">${compactCurrency(a.total_premium)}</span></div>
                     <div class="asset-metric"><span class="asset-metric-label">Avg APR</span><span class="asset-metric-value asset-summary-apr">${formatPercentage(a.avg_apr)}</span></div>
                     <div class="asset-metric"><span class="asset-metric-label">Put / Call</span><span class="asset-metric-value">${putPct}% / ${callPct}%</span></div>
-                    <div class="asset-metric"><span class="asset-metric-label" title="Recorded, unexpired positions without a settled outcome">Open</span><span class="asset-metric-value">${formatNumber(a.active_count, 0)}</span></div>
-                    <div class="asset-metric"><span class="asset-metric-label">Expired</span><span class="asset-metric-value">${formatNumber(expiredTotal, 0)}</span></div>
-                    <div class="asset-metric"><span class="asset-metric-label">Awaiting outcome</span><span class="asset-metric-value">${formatNumber(a.pending_settlement_count || 0, 0)}</span></div>
-                    <div class="asset-metric"><span class="asset-metric-label" title="Returned as a share of assigned and returned positions with known outcomes">Returned / known</span><span class="asset-metric-value" style="color: var(--accent);">${returnedPct}</span></div>
                 </div>
             </div>
         `;
@@ -443,7 +434,19 @@ async function showAssetDetail(symbol, { scroll = true, preserveExpiry = false, 
         .find(c => String(c.dataset.chainId || '') === String(selectedAssetChain ?? ''));
     if (card) card.classList.add('selected');
 
-    document.getElementById('detail-asset-name').textContent = `${symbol}`;
+    document.getElementById('detail-asset-name').textContent = symbol;
+    const asset = globalAssetList.find(item => item.symbol === symbol && item.chain_id === selectedAssetChain);
+    const settlement = document.getElementById('asset-settlements');
+    settlement.hidden = !asset;
+    if (asset) {
+        const known = Number(asset.returned || 0) + Number(asset.assigned || 0);
+        const metrics = [
+            ['Open', formatNumber(asset.active_count, 0)], ['Expired', formatNumber(asset.expired_count, 0)],
+            ['Awaiting outcome', formatNumber(asset.pending_settlement_count || 0, 0)],
+            ['Returned / known outcomes', known ? `${(asset.returned / known * 100).toFixed(0)}%` : '—'],
+        ];
+        document.getElementById('asset-settlement-counts').innerHTML = metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+    }
     panel.style.display = 'flex';
     requestAnimationFrame(() => {
         panel.classList.add('is-open');
@@ -1604,6 +1607,7 @@ function recentQuery(page) {
 }
 
 function selectExecutionBucket(fromTs, toTs) {
+    document.getElementById('execution-ledger').open = true;
     if (recentFilters.from_ts === fromTs && recentFilters.to_ts === toTs) {
         delete recentFilters.from_ts;
         delete recentFilters.to_ts;
@@ -1668,6 +1672,7 @@ async function loadExecutionTimeline() {
 async function loadRecent(page = recentPage) {
     recentPage = page;
     const version = ++recentRequest;
+    if (!document.getElementById('execution-ledger').open) return;
     const requestChain = selectedChain;
     const loading = document.getElementById('recent-loading');
     const content = document.getElementById('recent-content');
@@ -1736,11 +1741,17 @@ async function loadOpenPositionDetails(page = openPositionPage) {
 }
 
 function renderOpenExposure(exposure) {
-    const rows = exposureView === 'expiry' ? exposure.by_expiry : exposure.by_asset;
+    const rows = (exposureView === 'expiry' ? exposure.by_expiry : exposure.by_asset) || [];
     const chartId = 'open-exposure-chart';
-    if (!rows?.length) { window.RyskCharts?.empty?.(chartId, 'No open exposure is recorded.'); return; }
-    const palette = chartPalette();
     const labels = rows.map(row => exposureView === 'expiry' ? `${formatUnixDate(row.expiry)} · ${row.chain_short_name || chainLabel(row)}` : `${shortSymbol(row.symbol)} · ${row.chain_short_name || chainLabel(row)}`);
+    const select = document.getElementById('exposure-row-select');
+    select.innerHTML = '<option value="">Inspect open exposure</option>' + labels.map((label, index) => `<option value="${index}">${escapeAttr(label)}</option>`).join('');
+    select.disabled = !labels.length;
+    const key = exposureView === 'expiry' ? 'expiry' : 'symbol';
+    const selected = rows.findIndex(row => row[key] === openPositionFilters[key] && row.chain_id === openPositionFilters.chain_id);
+    select.value = selected >= 0 ? String(selected) : '';
+    select.onchange = () => select.value === '' ? clearOpenPositionFilters() : selectOpenExposure(rows[Number(select.value)]);
+    if (!labels.length) { window.RyskCharts?.empty?.(chartId, 'No open exposure is recorded.'); return; }
     renderGlobalChart(chartId, [
         { type: 'bar', orientation: 'h', name: 'Calls', y: labels, x: rows.map(row => row.call_notional), customdata: rows, marker: { color: '$call', opacity: rows.map(row => !Object.keys(openPositionFilters).length || (openPositionFilters.chain_id === row.chain_id && (exposureView === 'expiry' ? row.expiry === openPositionFilters.expiry : row.symbol === openPositionFilters.symbol)) ? 1 : 0.45) }, hovertemplate: '%{y}<br>Calls $%{x:,.0f}<extra></extra>' },
         { type: 'bar', orientation: 'h', name: 'Puts', y: labels, x: rows.map(row => row.put_notional), customdata: rows, marker: { color: '$put', opacity: rows.map(row => !Object.keys(openPositionFilters).length || (openPositionFilters.chain_id === row.chain_id && (exposureView === 'expiry' ? row.expiry === openPositionFilters.expiry : row.symbol === openPositionFilters.symbol)) ? 1 : 0.45) }, hovertemplate: '%{y}<br>Puts $%{x:,.0f}<extra></extra>' },
@@ -1750,47 +1761,29 @@ function renderOpenExposure(exposure) {
     });
 }
 
-function selectOpenExposure(row) {
+function selectOpenExposure(row, key = exposureView === 'expiry' ? 'expiry' : 'symbol') {
     if (!row) return;
-    const key = exposureView === 'expiry' ? 'expiry' : 'symbol';
-    const next = { ...openPositionFilters };
+    const next = openPositionFilters.chain_id === row.chain_id ? { ...openPositionFilters } : {};
     if (next[key] === row[key] && next.chain_id === row.chain_id) delete next[key];
     else { next[key] = row[key]; next.chain_id = row.chain_id; }
     if (!next.symbol && !next.expiry) delete next.chain_id;
     setOpenPositionFilter(next);
-    placeOpenDetail('open-exposure-selection');
-}
-
-function renderExpiryRunway(exposure) {
-    const rows = exposure.by_expiry || [];
-    if (!rows.length) { window.RyskCharts?.empty?.('expiry-runway-chart', 'No upcoming expiries are recorded.'); return; }
-    const palette = chartPalette();
-    const select = document.getElementById('expiry-runway-select');
-    if (select) {
-        select.innerHTML = '<option value="">Select an expiry</option>' + rows.map((row, index) => `<option value="${index}">${formatUnixDate(row.expiry)} · ${escapeAttr(row.chain_short_name || chainLabel(row))}</option>`).join('');
-        select.onchange = () => { if (select.value !== '') selectExpiryRunway(rows[Number(select.value)]); };
-    }
-    renderGlobalChart('expiry-runway-chart', [{ type: 'bar', x: rows.map(row => `${formatUnixDate(row.expiry)} · ${chainLabel(row)}`), y: rows.map(row => row.total_notional), customdata: rows, marker: { color: rows.map(row => row.expiry === openPositionFilters.expiry && row.chain_id === openPositionFilters.chain_id ? '$highlight' : '$forest') }, hovertemplate: '%{x}<br>$%{y:,.0f} open notional<extra></extra>' }], { height: 210, xaxis: { showgrid: false, fixedrange: true }, yaxis: { tickprefix: '$', tickformat: '~s', gridcolor: palette.grid, zeroline: false, fixedrange: true } });
-    bindGlobalChart('expiry-runway-chart', event => {
-        selectExpiryRunway(event?.points?.[0]?.customdata);
-    });
 }
 
 function selectExpiryRunway(row) {
-    if (!row) return;
-    const next = { ...openPositionFilters };
-    if (next.expiry === row.expiry && next.chain_id === row.chain_id) delete next.expiry;
-    else { next.expiry = row.expiry; next.chain_id = row.chain_id; }
-    if (!next.symbol && !next.expiry) delete next.chain_id;
-    setOpenPositionFilter(next);
-    placeOpenDetail('expiry-runway-selection');
+    selectOpenExposure(row, 'expiry');
 }
 
 function renderTrendingStrikes(strikes) {
-    if (!strikes?.length) { window.RyskCharts?.empty?.('trending-strikes-chart', 'No trending strikes in the past 7 days.'); return; }
+    const select = document.getElementById('trending-strikes-select');
+    select.disabled = !strikes?.length;
+    if (!strikes?.length) {
+        select.innerHTML = '<option value="">Select a group</option>';
+        window.RyskCharts?.empty?.('trending-strikes-chart', 'No trending strikes in the past 7 days.');
+        return;
+    }
     const palette = chartPalette();
     const rows = [...strikes].sort((a, b) => b.volume - a.volume);
-    const select = document.getElementById('trending-strikes-select');
     if (select) {
         select.innerHTML = '<option value="">Select a group</option>' + rows.map((row, index) => `<option value="${index}">${escapeAttr(shortSymbol(row.symbol))} · ${escapeAttr(row.chain_short_name || chainLabel(row))} · ${escapeAttr(formatStrike(row.strike))}</option>`).join('');
         select.onchange = () => { if (select.value !== '') selectTrendingStrike(rows[Number(select.value)]); };
@@ -1803,6 +1796,7 @@ function renderTrendingStrikes(strikes) {
 
 function selectTrendingStrike(row) {
     if (!row) return;
+    document.getElementById('execution-ledger').open = true;
     if (recentFilters.symbol === row.symbol && Number(recentFilters.strike) === Number(row.strike) && recentChainOverride === row.chain_id) {
         delete recentFilters.symbol;
         delete recentFilters.strike;
@@ -1812,13 +1806,7 @@ function selectTrendingStrike(row) {
         const range = recentFilters.from_ts != null ? {} : { from_ts: Math.floor(Date.now() / 1000) - 7 * 86400, to_ts: Math.floor(Date.now() / 1000) + 1 };
         setRecentFilter({ symbol: row.symbol, strike: row.strike, ...range }, row.chain_id);
     }
-    document.getElementById('act-activity')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-}
-
-function placeOpenDetail(selectionId) {
-    const detail = document.getElementById('open-position-detail');
-    const anchor = document.getElementById(selectionId);
-    if (detail && anchor?.parentElement) anchor.parentElement.appendChild(detail);
+    document.getElementById('execution-ledger')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 
 // ── Market Pulse ──
@@ -1846,19 +1834,15 @@ async function loadMarketPulse() {
             : '—';
         const volColor = act.volume_vs_daily_avg > 0 ? 'var(--accent)' : (act.volume_vs_daily_avg < 0 ? 'var(--color-error)' : 'var(--text-muted)');
 
-        // Populate hero KPIs (4 of 5 — next-expiry comes from loadNextExpiryPositions)
-        populateGlobalHero({ act, top, active, dte, volIndicator, volColor });
+        setHero('hero-tvl', compactCurrency(active.notional), `${formatNumber(active.count, 0)} open positions`);
 
         const freshness = data.observation || {};
         const latest = freshness.last_trade_at;
-        const status = document.getElementById('observation-status');
         const stale = latest && (Date.now() / 1000 - latest > 86400);
         const observed = document.getElementById('protocol-open-observed');
         observed.textContent = latest ? `Last observed trade: ${new Date(latest * 1000).toISOString().replace('T', ' ').slice(0, 16)} UTC${stale ? ' · observations may be incomplete' : ''}` : 'No recorded trades for this network';
-        status.textContent = latest ? `Latest recorded trade · ${formatUnixDate(latest)}${stale ? ' · observations may be incomplete' : ' · latest observed activity'}` : 'No recorded trades for this chain';
-        status.classList.toggle('fresh', Boolean(latest && !stale));
         document.getElementById('market-narrative').textContent = act.trades_24h > 0
-            ? `${top ? shortSymbol(top.symbol) + ' leads recorded activity. ' : ''}${formatNumber(act.trades_24h, 0)} trades generated ${compactCurrency(act.premium_24h)} in premium over the past 24 hours.`
+            ? `${top ? shortSymbol(top.symbol) + ' leads recorded activity. ' : ''}${formatNumber(act.trades_24h, 0)} trades accounted for ${compactCurrency(act.volume_24h)} in notional and ${compactCurrency(act.premium_24h)} in premium over the past 24 hours.`
             : latest ? `The latest recorded trade is from ${formatUnixDate(latest)}. Explore the historical flow for context.` : 'A fresh view, waiting for its first recorded trades.';
         document.getElementById('pulse-grid').innerHTML = `
             <div class="summary-card"><div class="summary-label">7-day notional</div><div class="summary-value">${compactCurrency(act.volume_7d)}</div><div class="summary-subtext">${formatNumber(act.trades_7d, 0)} recorded trades</div></div>
@@ -1871,7 +1855,6 @@ async function loadMarketPulse() {
             <tbody>${data.popular_strikes.map(s => `<tr><td><span class="token-badge">${escapeAttr(shortSymbol(s.symbol))}</span></td><td>${chainBadge(s)}</td><td>${formatStrike(s.strike)}</td><td>${s.dominant_type || '—'}</td><td>${s.count}</td><td>${compactCurrency(s.volume)}</td><td>${formatPercentage(s.avg_apr)}</td></tr>`).join('')}</tbody></table>`
             : '<div class="empty-state"><strong>No trending strikes in the past 7 days</strong><p>Use the asset explorer to inspect the historical strike distribution.</p></div>';
         renderOpenExposure(data.open_exposure || { by_asset: [], by_expiry: [] });
-        renderExpiryRunway(data.open_exposure || { by_expiry: [] });
         renderTrendingStrikes(data.popular_strikes || []);
 
         loading.style.display = 'none';
@@ -1881,7 +1864,10 @@ async function loadMarketPulse() {
         resetOpenHeadline('Open positions unavailable · reload to retry');
         loading.style.display = 'block';
         loading.textContent = 'Market activity is unavailable. Refresh the page to try again.';
-        document.getElementById('observation-status').textContent = 'Activity unavailable · refresh to retry';
+        marketPulse = null;
+        content.style.display = 'none';
+        for (const id of ['open-exposure-chart', 'trending-strikes-chart', 'pulse-strikes']) document.getElementById(id).textContent = 'Activity unavailable.';
+        for (const id of ['exposure-row-select', 'trending-strikes-select']) document.getElementById(id).disabled = true;
     } finally {
         if (version === marketPulseRequest) document.getElementById('protocol-open-panel')?.setAttribute('aria-busy', 'false');
     }
@@ -2154,7 +2140,10 @@ async function loadNextExpiryPositions() {
         content.style.display = 'block';
     } catch (e) {
         if (requestChain !== selectedChain) return;
-        loading.textContent = 'Failed to load next expiry positions: ' + e.message;
+        setHero('hero-next-expiry', '—', 'Unavailable');
+        content.style.display = 'none';
+        loading.style.display = 'block';
+        loading.textContent = 'Next expiry positions are unavailable.';
     }
 }
 
@@ -2164,7 +2153,9 @@ function resetOpenHeadline(message = 'Reading recorded open positions…') {
     setHero('hero-tvl', '—', message);
     const chainId = chainValueToId(selectedChain);
     const scope = document.getElementById('protocol-open-scope');
-    if (scope) scope.textContent = `Our recorded positions · ${chainId === null ? 'all networks' : chainLabel({ chain_id: chainId })} · USD`;
+    const traders = document.getElementById('snapshot-traders');
+    if (traders) traders.href = '/traders?lens=open' + (chainId ? '&chain_id=' + chainId : '');
+    if (scope) scope.textContent = `Recorded positions · ${chainId === null ? 'all networks' : chainLabel({ chain_id: chainId })} · USD`;
     const observed = document.getElementById('protocol-open-observed');
     if (observed) observed.textContent = '';
     document.getElementById('protocol-open-panel')?.setAttribute('aria-busy', 'true');
@@ -2176,23 +2167,6 @@ function setHero(id, value, sub) {
     if (sub !== undefined) {
         const subEl = document.getElementById(id + '-sub');
         if (subEl) subEl.innerHTML = sub || '&nbsp;';
-    }
-}
-
-function populateGlobalHero({ act, top, active, volIndicator, volColor }) {
-    setHero('hero-tvl', compactCurrency(active.notional),
-        `${formatNumber(active.count, 0)} open positions`);
-    setHero('hero-volume-24h', compactCurrency(act.volume_24h),
-        `<span style="color: ${volColor};">${volIndicator}</span> vs 7d avg`);
-    setHero('hero-premium-24h', compactCurrency(act.premium_24h),
-        `${formatNumber(act.trades_24h, 0)} trades`);
-    setHero('hero-active', formatNumber(active.count, 0),
-        `${compactCurrency(active.notional)} notional`);
-    if (top) {
-        setHero('hero-hot', shortSymbol(top.symbol),
-            `${chainLabel(top)} · ${formatNumber(top.trades, 0)} trades · ${compactCurrency(top.volume)}`);
-    } else {
-        setHero('hero-hot', '—', 'No 24h activity');
     }
 }
 
@@ -2244,9 +2218,10 @@ function setChainFilter(chain) {
         if (content) content.style.display = 'none';
         if (loading) { loading.style.display = 'block'; loading.textContent = 'Loading selected chain…'; }
     });
-    document.querySelectorAll('#hero-kpis .hero-kpi-value').forEach(el => { el.textContent = '—'; });
-    document.querySelectorAll('#hero-kpis .hero-kpi-sub').forEach(el => { el.textContent = ''; });
-    document.getElementById('observation-status').textContent = 'Checking selected chain…';
+    marketPulse = null;
+    setHero('hero-next-expiry', '—', 'Checking selected network…');
+    for (const id of ['open-exposure-chart', 'trending-strikes-chart']) document.getElementById(id).textContent = 'Reading selected network…';
+    for (const id of ['exposure-row-select', 'trending-strikes-select']) document.getElementById(id).disabled = true;
     document.getElementById('pulse-strikes').replaceChildren();
     selectedAsset = null;
     selectedAssetChain = null;
@@ -2312,6 +2287,8 @@ function initActNavScrollSpy() {
 // ── Init ──
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('execution-ledger').addEventListener('toggle', event => { if (event.currentTarget.open) loadRecent(); });
+    document.getElementById('history-detail').addEventListener('toggle', event => { if (event.currentTarget.open) loadFlowChart(); });
     const notionalForm = document.getElementById('recent-notional-form');
     notionalForm?.addEventListener('submit', applyRecentNotionalFilter);
     notionalForm?.addEventListener('input', () => document.getElementById('recent-max-notional').setCustomValidity(''));
@@ -2427,6 +2404,7 @@ let flowDays = 365;
 let flowRequest = 0;
 async function loadFlowChart() {
     const version = ++flowRequest;
+    if (!document.getElementById('history-detail').open) return;
     const days = flowDays;
     const loading = document.getElementById('flow-loading');
     const chart = document.getElementById('flow-chart');

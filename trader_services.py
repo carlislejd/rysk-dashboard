@@ -120,20 +120,22 @@ def get_trader_history(
     by_wallet: bool = False,
 ) -> Dict[str, Any]:
     """Resolve either a public verified wallet or the legacy anonymous profile."""
+    now = int(time.time())
     if by_wallet:
         wallet = trader_id.lower()
-        verified = conn.execute(
-            "SELECT 1 " + VERIFIED_TRADES + " AND " + VALID_OWNER + " AND lower(w.wallet)=? LIMIT 1",
-            (wallet,),
-        ).fetchone()
-        if not verified:
+        chains = conn.execute(
+            "SELECT DISTINCT t.chain_id " + VERIFIED_TRADES + " AND " + VALID_OWNER
+            + " AND lower(w.wallet)=? AND t.created_at<=? ORDER BY t.chain_id",
+            (wallet, now),
+        ).fetchall()
+        if not chains:
             raise ValueError("Unknown trader")
         identity = public_trader_identity(wallet, alias_secret) if alias_secret else {"alias": None, "trader_id": None}
         identity["wallet"] = wallet
+        identity["chain_ids"] = [row["chain_id"] for row in chains if row["chain_id"] is not None]
     else:
         wallet = _identity_wallet(conn, trader_id, alias_secret)
         identity = public_trader_identity(wallet, alias_secret)
-    now = int(time.time())
     try:
         days = int(days or 0)
         page = max(1, int(page))

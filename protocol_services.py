@@ -33,6 +33,20 @@ def _totals(conn, where, params):
     """, params).fetchone()
 
 
+def _daily_activity(conn, where, params, previous_start, end, days, compare):
+    """Pair recorded 24-hour buckets at equal offsets from each rolling window's start."""
+    rows = conn.execute(f"""
+        SELECT CAST((created_at - ?) / 86400 AS INTEGER) AS bucket,
+               COUNT(*) AS trades, SUM(notional_f) AS notional, SUM(premium_f) AS premium
+        FROM trades WHERE {where} AND created_at >= ? AND created_at < ?
+        GROUP BY bucket
+    """, [previous_start, *params, previous_start, end])
+    values = {r["bucket"]: {key: r[key] or 0 for key in ("notional", "premium", "trades")} for r in rows}
+    empty = {"notional": 0, "premium": 0, "trades": 0}
+    return [{"day": i + 1, "current": values.get(days + i, empty),
+             "previous": values.get(i, empty) if compare else None} for i in range(days)]
+
+
 def get_protocol_overview(conn, days=30, chain_id=None, now=None):
     """Summarize observed executions, not TVL, profit, or complete protocol activity.
 
@@ -133,6 +147,7 @@ def get_protocol_overview(conn, days=30, chain_id=None, now=None):
         }
 
     return {
+        "daily_activity": _daily_activity(conn, base, chain_params, previous_start, now, days, comparison_available),
         "window": {"days": days, "start_at": start, "end_at": now,
                    "previous_start_at": previous_start, "previous_end_at": start,
                    "comparison_available": comparison_available,

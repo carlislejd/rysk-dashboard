@@ -50,6 +50,14 @@ class ProtocolOverviewTests(unittest.TestCase):
         self.assertIsNone(filtered["metrics"]["notional"]["change_pct"])
         self.assertEqual(len(filtered["top_assets"]), 1)
         self.assertEqual(filtered["top_assets"][0]["symbol"], "ETH")
+        days = result["daily_activity"]
+        self.assertEqual([row["day"] for row in days], list(range(1, 31)))
+        self.assertEqual(days[0]["current"]["notional"], 120)
+        self.assertEqual(days[-1]["previous"]["notional"], 100)
+        for key in ("notional", "premium", "trades"):
+            for series, metric in (("current", "value"), ("previous", "previous")):
+                self.assertEqual(sum(row[series][key] for row in days), result["metrics"][key][metric])
+        self.assertTrue(all(row["previous"] is None for row in filtered["daily_activity"]))
 
     def test_settlement_coverage_includes_null_and_unknown_without_lowering_known_rate(self):
         for key, outcome in [("assigned", "Assigned"), ("returned", "Returned"),

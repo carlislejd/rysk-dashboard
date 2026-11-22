@@ -62,10 +62,11 @@ def get_positioning(conn, activity, as_of, chain_id=None, *, wallet=None, days=0
         [as_of, *chain_params],
     ).fetchone()[0]
     verified = VERIFIED_TRADES + (" AND " + VALID_OWNER if public_wallets else "")
+    open_scope = " AND t.created_at <= ? AND t.expiry > ? AND t.outcome IS NULL" + chain_sql
+    open_params = [as_of, as_of, *chain_params]
     open_rows = conn.execute(
         "SELECT lower(w.wallet) AS owner,t.symbol,t.notional_f,t.is_put " + verified
-        + " AND t.created_at <= ? AND t.expiry > ? AND t.outcome IS NULL" + chain_sql,
-        [as_of, as_of, *chain_params],
+        + open_scope, open_params,
     )
     open_market = PositionMix()
     focal_open = PositionMix()
@@ -82,6 +83,15 @@ def get_positioning(conn, activity, as_of, chain_id=None, *, wallet=None, days=0
         "open": (open_market if wallet is None else focal_open).summary(),
         "activity": activity.summary(),
     }
+
+    if wallet is None:
+        recorded = conn.execute(
+            "SELECT COUNT(*) FROM trades t WHERE 1=1" + open_scope, open_params
+        ).fetchone()[0]
+        result["open_coverage"] = {
+            "attributed_trades": open_market.total["trade_count"],
+            "total_trades": recorded,
+        }
 
     if wallet is not None:
         # Include the focal trader in the protocol benchmark. Keeping all

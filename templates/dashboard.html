@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rysk Intelligence — Portfolio</title>
     {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/analysis-views.css') }}">
 </head>
 <body data-page="account" data-default-account="{{ account_address }}">
     <div id="main-content">
@@ -20,7 +21,7 @@
         </div>
         <header>
             {% include 'partials/topbar.html' %}
-            <div class="page-intro portfolio-intro"><div><div class="page-eyebrow"><span></span> YOUR OPTIONS BOOK</div><h1>Your positions.<br><em>Your history.</em></h1><p class="page-description">See where your capital is committed, what expires next, and how each option settled.</p></div><a class="intro-link" href="#account-history">Explore your history <span>↗</span></a></div>
+            <div class="page-intro portfolio-intro"><div><h1>Wallet <em>portfolio</em></h1><p class="page-description">Track upcoming expiries, premium collected and settlement outcomes for your wallets.</p></div></div>
             <div class="account-bar">
                 <div class="account-display">
                     Wallet: <span id="current-wallet-display">Not set</span>
@@ -63,36 +64,20 @@
 
         <!-- Act sub-nav — sticky anchor links -->
         <nav class="act-nav" id="act-nav">
-            <a href="#act-now" data-act="act-now" class="active">Right Now</a>
+            <a href="#act-now" data-act="act-now" class="active">Open exposure</a>
             <a href="#act-performance" data-act="act-performance">Premium &amp; outcomes</a>
             <a href="#account-history" data-act="account-history">History</a>
         </nav>
 
-        <!-- ════════════════════════════════════════════════════════════════
-             ACT 1 — RIGHT NOW
-             What you currently hold and what's about to expire
-             ════════════════════════════════════════════════════════════════ -->
-        <div class="act-divider" id="act-now">
-            <div class="act-title">Right Now</div>
-            <div class="act-subtitle">What you hold and what's about to settle</div>
-        </div>
-
-        <!-- Portfolio Health — Expiring This Week + DTE Distribution -->
-        <section class="card">
-            <h2>Your open exposure</h2><p class="card-subtitle">Strike notional by asset and expiry. Select a chart to inspect the matching positions.</p>
+        <section class="card portfolio-exposure" id="act-now">
+            <h2>Where your capital is committed</h2>
             <p id="health-empty" class="empty-state" hidden>No open exposure. Explore your settled positions in History below.</p>
             <div id="health-content" style="display: none;">
+                <div class="portfolio-insight"><h3 id="health-headline"></h3><p id="health-context"></p></div>
                 <div class="chart-grid portfolio-health-charts"><div><h3 class="subsection-title">Notional by expiry</h3><div id="portfolio-dte-chart" class="chart-container rysk-chart" style="height:240px"></div><label>Expiry bucket <select id="portfolio-dte-select"><option value="">All buckets</option><option value="0-3">0–3 days</option><option value="3-7">&gt;3–7 days</option><option value="7-14">&gt;7–14 days</option><option value="14+">&gt;14 days</option></select></label></div><div><h3 class="subsection-title">Asset exposure</h3><div id="portfolio-asset-chart" class="chart-container rysk-chart" style="height:240px"></div><label>Asset / type <select id="portfolio-exposure-select"><option value="">All exposure</option></select></label></div></div>
                 <div id="portfolio-selection-chips" class="selection-chips" aria-live="polite"></div>
                 <button id="portfolio-clear-selection" class="rysk-chart-control" type="button" hidden>Clear selection</button>
-                <div class="summary-grid" id="health-grid"></div>
-                <div id="health-expiring" style="margin-top: 16px;"></div>
             </div>
-        </section>
-
-        <!-- Current Positions Section -->
-        <section class="card">
-            <h2>Current Open Positions</h2>
             <div id="positions-loading" class="loading">Loading positions...</div>
             <div id="positions-content" style="display: none;"></div>
             <div id="positions-error" class="error" style="display: none;"></div>
@@ -101,18 +86,8 @@
             </div>
         </section>
 
-        <!-- ════════════════════════════════════════════════════════════════
-             ACT 2 — PERFORMANCE
-             How you've done over time
-             ════════════════════════════════════════════════════════════════ -->
-        <div class="act-divider" id="act-performance">
-            <div class="act-title">Premium &amp; outcomes</div>
-            <div class="act-subtitle">Premium collected and historical outcomes</div>
-        </div>
-
-        <!-- PnL Summary — Premium Profit Tracking -->
-        <section class="card">
-            <h2>Premium over time</h2><p class="card-subtitle portfolio-data-note">Premium includes open positions. The option payoff estimate uses settled net premium and intrinsic value at expiry; it excludes collateral price changes, fees, and open option value. It is not total investment return.</p>
+        <section class="card" id="act-performance">
+            <h2>Premium over time</h2><p class="card-subtitle portfolio-data-note">Premium includes open positions. The settled option payoff uses net premium and intrinsic value at expiry. Collateral price changes, fees and open option values are excluded.</p>
             <p id="pnl-data-status" class="portfolio-data-note" role="status" hidden></p>
             <p id="pnl-empty" class="empty-state" hidden>No premium history yet. Your recorded positions will appear here after loading a wallet.</p>
             <div id="pnl-content" style="display: none;">
@@ -134,13 +109,14 @@
                 <div class="tabs tab-carousel pnl-month-tabs" id="pnl-month-tabs" style="display: none;"></div>
                 <div id="pnl-chart-account" class="chart-container" style="margin-top: 16px;"></div>
                 <div class="summary-grid" id="pnl-grid"></div>
+                <details class="analysis-records"><summary>Gross premium by settlement status</summary><dl id="pnl-breakdown" class="premium-breakdown"></dl></details>
             </div>
         </section>
 
         <!-- Historical Performance Section -->
         <section class="card" id="account-history">
-            <div class="chart-title-row"><div><div class="analytics-eyebrow">YOUR TRACK RECORD</div><h2>Explore your history</h2></div><button id="history-export" class="text-action" type="button" disabled>Export filtered CSV <span aria-hidden="true">↓</span></button></div>
-            <p class="card-subtitle">Filter all loaded expired positions. Your selection updates the table and APR plot; full-history summaries stay visible. Exports include every matching row.</p>
+            <div class="chart-title-row"><div><h2>Settlement history</h2></div><button id="history-export" class="text-action" type="button" disabled>Export filtered CSV <span aria-hidden="true">↓</span></button></div>
+            <p class="card-subtitle">Compare settlement outcomes across assets. Filter the records below to inspect individual expiries or export a selection.</p>
             <div class="portfolio-history-toolbar" id="portfolio-history-toolbar" hidden>
                 <label>Asset <select id="history-filter-asset"><option value="">All assets</option></select></label>
                 <label>Outcome <select id="history-filter-outcome"><option value="">All outcomes</option><option value="returned">Returned</option><option value="assigned">Assigned</option><option value="pending">Pending / unknown</option></select></label>
@@ -165,8 +141,8 @@
         <div class="account-entry-card">
             <div class="account-entry-header">
                 <div>
-                    <div class="sidepanel-eyebrow">Account</div>
-                    <h2 id="account-entry-title">Your portfolio starts here.</h2><p class="card-subtitle">Add public wallet addresses to explore your positions and premium history. No wallet connection or signature needed.</p>
+
+                    <h2 id="account-entry-title">Open a wallet portfolio</h2><p class="card-subtitle">Enter public wallet addresses to explore open positions and settlement history.</p>
                 </div>
             </div>
             <label for="splash-account-input" class="wallet-input-label">Wallet addresses</label><div class="splash-input-row account-entry-row">
@@ -174,8 +150,8 @@
                 <button id="splash-launch" class="terminal-button splash-button" type="button">Save &amp; load</button>
             </div>
             <div id="splash-error" role="alert" class="error" style="display: none;"></div>
-            <div class="account-entry-actions"><button id="account-entry-cancel" class="text-action" type="button" hidden>Back to portfolio</button><button id="account-forget" class="text-action" type="button" hidden>Forget saved wallets</button><a href="/" class="wallet-back-link">← Market overview</a></div>
-            <p class="account-entry-hint">Saved in this browser only. Public addresses are sent to the dashboard to retrieve positions; no wallet connection or signature is needed.</p><div id="splash-typing" class="account-entry-hint">Add up to 10 addresses. The default view combines their full history; use the wallet filter to inspect one.</div>
+            <div class="account-entry-actions"><button id="account-entry-cancel" class="text-action" type="button" hidden>Back to portfolio</button><button id="account-forget" class="text-action" type="button" hidden>Forget saved wallets</button><a href="/traders" class="wallet-back-link">Explore public traders ↗</a></div>
+            <p class="account-entry-hint">Addresses are saved in this browser and sent to Rysk Intelligence to retrieve positions. No signature is needed.</p><div id="splash-typing" class="account-entry-hint">Add up to 10 addresses. The default view combines their full history. Use the wallet filter to inspect one.</div>
         </div>
     </div>
     </div>

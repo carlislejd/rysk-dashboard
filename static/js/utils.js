@@ -66,7 +66,7 @@ window.RyskCharts = (() => {
     const palette = () => {
         const light = document.documentElement.getAttribute('data-theme') === 'light';
         return {
-            call: light ? '#437b91' : '#90c6d3', put: light ? '#b14b43' : '#ee9b92',
+            call: light ? '#578278' : '#91bcab', put: light ? '#cca276' : '#d5ab82',
             premium: light ? '#86652b' : '#e8c181', forest: light ? '#326651' : '#a7dbb7',
             muted: light ? '#68776b' : '#93a6a0', text: light ? '#20312c' : '#eef2eb',
             grid: light ? '#e5e7de' : '#2b3a39', paper: 'transparent',
@@ -269,13 +269,6 @@ function formatDays(value) {
 
 function formatDateLabel(label) {
     return label || '—';
-}
-
-function formatAddress(address) {
-    if (!address) return 'Not configured';
-    const str = String(address);
-    if (str.length <= 10) return str;
-    return `${str.slice(0, 10)}...${str.slice(-8)}`;
 }
 
 function statusBadge(status) {

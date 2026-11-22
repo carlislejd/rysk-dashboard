@@ -25,7 +25,7 @@
         'CC / CSP': 'CC means covered call: sell a call against an underlying asset. CSP means cash-secured put: sell a put backed by cash collateral. Compare their exposure as well as their premium.',
     };
     const destinations = [
-        ['Overview', '/', 'Protocol flow, market brief, and latest activity', 'overview'],
+        ['Overview', '/', 'Trading pace, current exposure and latest executions', 'overview'],
         ['Portfolio', '/account', 'Wallet positions, exposure, premium, and settlement history', 'wallet'],
         ['Traders', '/traders', 'Trader positioning, options market comparison and participation', 'traders'],
         ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
@@ -35,9 +35,9 @@
         ['Asset explorer', '/#act-explore', 'Inspect an underlying, its strikes, and expiries', 'overview'],
         ['Activity & expiries', '/#act-activity', 'Recent executions and upcoming settlement exposure', 'overview'],
         ['Wallet retention', '/traders#act-retention', 'Monthly cohorts, returning wallets, and repeat trading frequency', 'research'],
-        ['Premium surface', '/analytics#act-surface', 'Compare historical yields by strike distance', 'research'],
+        ['Strike lab', '/analytics#act-surface', 'Compare historical yields by strike distance', 'research'],
         ['Volatility', '/analytics#act-volatility', 'Compare historical price volatility', 'research'],
-        ['Yield mix', '/analytics#act-yield', 'Call and put premium efficiency by asset', 'research'],
+        ['Premium benchmarks', '/analytics#act-yield', 'Gross premium per $10,000 written, by strategy, asset and tenor', 'research'],
     ];
     function initCommand() {
         const dialog = document.createElement('dialog');

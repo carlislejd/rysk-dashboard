@@ -3,7 +3,9 @@
 let analyticsDays = 365;
 let analyticsChain = 'all';
 let analyticsOverview = null;
-let overviewRequestId = 0;
+let researchRequestId = 0;
+let volatilityRequestId = 0;
+let researchPanel = 'act-yield';
 let strategyMixMode = 'notional';
 let surfaceData = null;
 let surfaceOptionType = 'call';
@@ -77,17 +79,22 @@ function windowLabel() {
     return `trailing ${analyticsDays} days`;
 }
 
-function renderAnalyticsKpis(data) {
-    const totals = data.totals || {};
-    setText('analytics-notional', compactCurrency(totals.notional));
-    setText('analytics-notional-sub', `${formatNumber(totals.trade_count || 0, 0)} executions · ${windowLabel()}`);
-    setText('analytics-premium', compactCurrency(totals.premium));
-    setText('analytics-premium-sub', `${formatNumber(totals.call_count || 0, 0)} calls · ${formatNumber(totals.put_count || 0, 0)} puts`);
-    setText('analytics-yield', formatPercentage(totals.premium_yield_pct, 2));
-    setText('analytics-yield-sub', 'all executions · not annualized');
-    setText('analytics-apr', formatPercentage(totals.weighted_apr, 1));
-    setText('analytics-apr-sub', 'accounts for trade size and duration');
-    setText('analytics-tenor', totals.weighted_dte_days != null ? `${formatNumber(totals.weighted_dte_days, 1)}d` : '—');
+function renderPremiumComparison(data) {
+    const rows = ['call', 'put'].map(type => {
+        const row = (data.by_option_type || []).find(item => item.option_type === type);
+        const value = row?.notional > 0 && row.premium != null ? row.premium / row.notional * 10000 : null;
+        return {type, row, value};
+    });
+    const max = Math.max(...rows.map(item => item.value || 0), 0);
+    document.getElementById('research-comparison').innerHTML = rows.map(({type, row, value}) => {
+        const title = type === 'call' ? 'Covered calls' : 'Cash-secured puts';
+        const duration = row?.weighted_dte_days != null ? ` · ${formatNumber(row.weighted_dte_days, 1)} days to expiry on average` : '';
+        const amount = value == null ? '—' : formatCurrency(value, 2);
+        const detail = row ? `${formatNumber(row.trade_count, 0)} executions${duration}` : 'No recorded executions';
+        return `<div class="benchmark-strategy ${type}"><div><h3>${title}</h3><strong>${amount}</strong></div>
+            <div class="benchmark-track" aria-hidden="true"><i style="width:${max > 0 ? Math.max(0, value || 0) / max * 100 : 0}%"></i></div>
+            <p>${detail}</p></div>`;
+    }).join('');
 }
 
 function renderNotionalStream(data) {
@@ -97,6 +104,7 @@ function renderNotionalStream(data) {
     if (loading) loading.style.display = 'none';
 
     if (!points.length) {
+        setText('stream-leader', '—');
         setText('notional-stream-loading', 'No executed flow in this window.');
         if (loading) loading.style.display = 'block';
         Plotly.purge('notional-stream-chart');
@@ -174,8 +182,8 @@ function renderStrategyMix(data) {
             mode: 'lines',
             stackgroup: 'strategy-share',
             name: 'Covered calls',
-            line: { color: '#6a9da8', width: 1.8 },
-            fillcolor: 'rgba(106, 157, 168, 0.38)',
+            line: { color: '#578278', width: 1.8 },
+            fillcolor: 'rgba(87, 130, 120, 0.42)',
             hovertemplate: `<b>Covered calls</b><br>%{x}<br>%{y:.1f}% of ${valueLabel}<br>%{customdata[0]:${valueFormat}} of %{customdata[1]:${valueFormat}}<extra></extra>`,
         },
         {
@@ -186,8 +194,8 @@ function renderStrategyMix(data) {
             mode: 'lines',
             stackgroup: 'strategy-share',
             name: 'Cash-secured puts',
-            line: { color: '#b87383', width: 1.8 },
-            fillcolor: 'rgba(184, 115, 131, 0.42)',
+            line: { color: '#cca276', width: 1.8 },
+            fillcolor: 'rgba(204, 162, 118, 0.48)',
             hovertemplate: `<b>Cash-secured puts</b><br>%{x}<br>%{y:.1f}% of ${valueLabel}<br>%{customdata[0]:${valueFormat}} of %{customdata[1]:${valueFormat}}<extra></extra>`,
         },
     ];
@@ -307,8 +315,8 @@ function renderStrategyYield(data) {
     const rows = data.by_asset_option_type || [];
     const lookup = new Map(rows.map(row => [`${row.asset}|${row.option_type}`, row]));
     const traces = [
-        { optionType: 'call', name: 'Covered calls', color: '#6a9da8' },
-        { optionType: 'put', name: 'Cash-secured puts', color: '#b87383' },
+        { optionType: 'call', name: 'Covered calls', color: '#578278' },
+        { optionType: 'put', name: 'Cash-secured puts', color: '#cca276' },
     ].map(strategy => ({
         x: leadingAssets,
         y: leadingAssets.map(asset => lookup.get(`${asset}|${strategy.optionType}`)?.premium_yield_pct ?? null),
@@ -330,25 +338,6 @@ function renderStrategyYield(data) {
     }), ANALYTICS_PLOT_CONFIG);
 }
 
-function renderScorecard(data) {
-    const rows = (data.by_asset || []).slice(0, 8);
-    const maxNotional = Math.max(...rows.map(row => row.notional || 0), 1);
-    const element = document.getElementById('asset-scorecard');
-    element.innerHTML = rows.map((row, index) => `
-        <div class="scorecard-row">
-            <div class="scorecard-rank">${String(index + 1).padStart(2, '0')}</div>
-            <div class="scorecard-asset">
-                <strong><span style="background:${analyticsColor(row.asset, index)}"></span>${escapeAnalyticsHtml(row.asset)}</strong>
-                <div class="scorecard-bar"><i style="width:${Math.max(4, row.notional / maxNotional * 100)}%;background:${analyticsColor(row.asset, index)}"></i></div>
-            </div>
-            <div class="scorecard-values">
-                <strong>${compactCurrency(row.notional)}</strong>
-                <span>${formatPercentage(row.premium_yield_pct, 2)} yield · ${formatPercentage(row.weighted_apr, 1)} annualized</span>
-            </div>
-        </div>
-    `).join('') || '<div class="analytics-empty">No asset observations in this window.</div>';
-}
-
 function populateSurfaceAssets(data) {
     const select = document.getElementById('surface-asset');
     const current = select.value || 'HYPE';
@@ -357,26 +346,35 @@ function populateSurfaceAssets(data) {
     select.value = assets.includes(current) ? current : (assets.includes('HYPE') ? 'HYPE' : assets[0]);
 }
 
-async function loadAnalyticsOverview() {
-    const requestId = ++overviewRequestId;
-    const status = document.getElementById('analytics-data-status');
-    status.classList.remove('error-text');
-    status.textContent = 'Loading research set…';
-    const response = await fetch(chainUrl(`/api/analytics/overview?days=${analyticsDays}`));
-    const data = await response.json();
-    if (requestId !== overviewRequestId) return null;
-    if (!data.success) throw new Error(data.error || 'Analytics overview failed');
-    analyticsOverview = data;
-    renderAnalyticsKpis(data);
-    renderNotionalStream(data);
-    renderStrategyMix(data);
-    renderEfficiency(data);
-    renderTenorSurface(data);
-    renderStrategyYield(data);
-    renderScorecard(data);
-    populateSurfaceAssets(data);
-    status.textContent = `${formatNumber(data.totals?.trade_count || 0, 0)} executions · ${windowLabel()}`;
-    return data;
+function drawResearchChart(id, draw) {
+    const chart = document.getElementById(id);
+    if (window.Plotly) draw();
+    else chart.textContent = 'The interactive chart could not load.';
+}
+
+function drawYieldChart() {
+    const choice = document.getElementById('yield-chart-choice').value;
+    const charts = {
+        'strategy-yield-chart': ['Premium yield by asset', 'Premium as a share of traded strike notional, split by option type.', renderStrategyYield],
+        'tenor-chart': ['Annualized yield by time to expiry', 'Compare annualized premium yield across entry durations for each underlying.', renderTenorSurface],
+        'efficiency-chart': ['Annualized premium yield by asset', 'Compare gross premium yield at entry with its annualized equivalent. Larger circles represent more traded strike notional.', renderEfficiency],
+    };
+    for (const id of Object.keys(charts)) document.getElementById(id).hidden = id !== choice;
+    const [title, description, draw] = charts[choice];
+    setText('yield-chart-title', title);
+    setText('yield-chart-description', description);
+    if (!analyticsOverview) return;
+    const chart = document.getElementById(choice);
+    if (!tradeableResearchRows(analyticsOverview).length) {
+        if (window.Plotly && chart.data) Plotly.purge(chart);
+        chart.textContent = 'No executions for listed assets in this selection.';
+        tradeableChartNote(analyticsOverview, choice);
+        return;
+    }
+    drawResearchChart(choice, () => {
+        if (!chart.data) chart.replaceChildren();
+        draw(analyticsOverview);
+    });
 }
 
 function getDteParams() {
@@ -402,11 +400,7 @@ function renderSurfaceChart(data) {
         return;
     }
 
-    const callColor = surfaceOptionType === 'call' ? '#6a9da8' : '#b87383';
-    const sortedApr = samples.map(sample => Number(sample.apr) || 0).sort((a, b) => a - b);
-    const p95Apr = sortedApr.length ? sortedApr[Math.floor((sortedApr.length - 1) * 0.95)] : 100;
-    const cohortPeak = Math.max(...buckets.flatMap(bucket => [bucket.weighted_apr || 0, bucket.median_apr || 0]), 75);
-    const focusedAprMax = Math.min(250, Math.max(100, p95Apr * 1.08, cohortPeak * 1.25));
+    const callColor = surfaceOptionType === 'call' ? '#578278' : '#cca276';
     const traces = [{
         x: samples.map(sample => sample.otm_pct),
         y: samples.map(sample => sample.apr),
@@ -440,11 +434,11 @@ function renderSurfaceChart(data) {
 
     Plotly.newPlot('otm-apr-chart', traces, analyticsPlotLayout({
         margin: { l: 62, r: 30, t: 30, b: 58 },
-        xaxis: { title: 'Strike distance at entry (OTM)', ticksuffix: '%', zeroline: true, zerolinecolor: 'rgba(255,255,255,0.2)', showgrid: false, range: [-12, 32], fixedrange: true },
-        yaxis: { title: 'Annualized premium yield', ticksuffix: '%', gridcolor: getPlotlyTheme().gridColor, range: [0, focusedAprMax], fixedrange: true },
+        xaxis: { title: 'Strike distance at entry (OTM)', ticksuffix: '%', zeroline: true, zerolinecolor: 'rgba(255,255,255,0.2)', showgrid: false, fixedrange: true },
+        yaxis: { title: 'Annualized premium yield', ticksuffix: '%', gridcolor: getPlotlyTheme().gridColor, rangemode: 'tozero', fixedrange: true },
         legend: { orientation: 'h', y: -0.18, x: 0 },
         hovermode: 'closest',
-        shapes: [{ type: 'line', x0: 5, x1: 5, y0: 0, y1: 1, yref: 'paper', line: { color: getPlotlyTheme().priceLineColor, width: 1, dash: 'dash' } }],
+        shapes: [],
     }), ANALYTICS_PLOT_CONFIG);
 }
 
@@ -466,7 +460,18 @@ function updateSurfaceTarget() {
     const otm = targetOtm();
     const bucket = findSurfaceBucket(otm);
 
+    const graph = document.getElementById('otm-apr-chart');
+    if (graph?.data && window.Plotly) {
+        Plotly.relayout(graph, {shapes: otm == null ? [] : [{
+            type: 'line', x0: otm, x1: otm, y0: 0, y1: 1, yref: 'paper',
+            line: {color: getPlotlyTheme().priceLineColor, width: 1, dash: 'dash'},
+        }]});
+    }
     if (otm == null) {
+        document.getElementById('surface-result').classList.remove('has-result');
+        document.getElementById('surface-formula').removeAttribute('title');
+        setText('result-bucket', 'Waiting for a reference price and strike');
+        for (const id of ['apr', 'median', 'yield', 'tenor', 'confidence']) setText('result-' + id, '—');
         setText('surface-formula', 'Enter a reference price and target strike.');
         setText('result-otm', '—');
         return;
@@ -476,7 +481,7 @@ function updateSurfaceTarget() {
     const direction = strike > spot ? 'above' : 'below';
     setText('surface-formula', strike === spot ? 'Strike equals the reference price.' : `Strike is ${distance} ${direction} the reference price.`);
     setText('result-otm', otm === 0 ? 'At the money' : `${distance} ${otm > 0 ? 'out of' : 'in'} the money`);
-    setText('result-bucket', bucket ? `${bucket.label} historical trades` : 'No historical trades at this distance');
+    setText('result-bucket', bucket ? `${bucket.label} historical trades` : (surfaceData ? 'No historical trades at this distance' : 'Historical observations unavailable'));
     setText('result-apr', bucket ? formatPercentage(bucket.weighted_apr, 1) : '—');
     setText('result-median', bucket ? formatPercentage(bucket.median_apr, 1) : '—');
     setText('result-yield', bucket ? formatPercentage(bucket.premium_yield_pct, 2) : '—');
@@ -485,21 +490,27 @@ function updateSurfaceTarget() {
 
     const result = document.getElementById('surface-result');
     result.classList.toggle('has-result', Boolean(bucket));
-    if (document.getElementById('otm-apr-chart')?.data) {
-        Plotly.relayout('otm-apr-chart', {
-            'shapes[0].x0': otm,
-            'shapes[0].x1': otm,
-            'shapes[0].line.color': bucket ? getPlotlyTheme().priceLineColor : '#ba7068',
-        });
-    }
-
     // Keep the entered values stable and explicit in the accessible formula.
     document.getElementById('surface-formula').title = `Spot ${spot}; strike ${strike}`;
 }
 
 async function loadSurface({ resetInputs = false } = {}) {
     const requestId = ++surfaceRequestId;
-    const asset = document.getElementById('surface-asset').value || 'HYPE';
+    surfaceData = null;
+    if (resetInputs) {
+        document.getElementById('surface-spot').value = '';
+        document.getElementById('surface-strike').value = '';
+    }
+    if (window.Plotly) Plotly.purge('otm-apr-chart');
+    updateSurfaceTarget();
+    setText('surface-coverage', 'Loading reference prices…');
+    const asset = document.getElementById('surface-asset').value;
+    if (!asset) {
+        setText('surface-loading', 'No assets in this selection.');
+        document.getElementById('surface-loading').style.display = 'block';
+        setText('surface-coverage', 'No observations');
+        return;
+    }
     const loading = document.getElementById('surface-loading');
     loading.textContent = 'Loading historical strike prices…';
     loading.style.display = 'block';
@@ -511,7 +522,8 @@ async function loadSurface({ resetInputs = false } = {}) {
         if (!data.success) throw new Error(data.error || 'Premium surface failed');
         if (requestId !== surfaceRequestId) return;
         surfaceData = data;
-        renderSurfaceChart(data);
+        loading.style.display = 'none';
+        drawResearchChart('otm-apr-chart', () => renderSurfaceChart(data));
         setText('surface-coverage', `${formatNumber(data.observed_trades || 0, 0)} trades · ${formatPercentage(data.price_coverage_pct, 0)} with reference prices`);
 
         const spotInput = document.getElementById('surface-spot');
@@ -548,12 +560,12 @@ function renderVolatility() {
             hovertemplate: `<b>${asset}</b><br>%{x}<br>${volatilityWindow}-day realized volatility %{y:.1f}%<extra></extra>`,
         };
     });
-    Plotly.newPlot('volatility-chart', traces, analyticsPlotLayout({
+    drawResearchChart('volatility-chart', () => Plotly.newPlot('volatility-chart', traces, analyticsPlotLayout({
         margin: { l: 62, r: 28, t: 26, b: 56 },
         xaxis: { showgrid: false, fixedrange: true },
         yaxis: { title: `Annualized volatility (%)`, ticksuffix: '%', gridcolor: getPlotlyTheme().gridColor, rangemode: 'tozero', fixedrange: true },
         hovermode: 'x unified',
-    }), ANALYTICS_PLOT_CONFIG);
+    }), ANALYTICS_PLOT_CONFIG));
 
     document.getElementById('volatility-snapshot').innerHTML = assets.map((asset, index) => {
         const latest = volatilityData[asset]?.latest || {};
@@ -566,7 +578,12 @@ function renderVolatility() {
 }
 
 async function loadVolatility() {
+    const requestId = ++volatilityRequestId;
+    volatilityData = {};
+    document.getElementById('volatility-snapshot').replaceChildren();
+    if (window.Plotly) Plotly.purge('volatility-chart');
     const loading = document.getElementById('volatility-loading');
+    loading.textContent = 'Loading price volatility…';
     loading.style.display = 'block';
     const results = await Promise.allSettled(['HYPE', 'BTC', 'ETH'].map(async asset => {
         const days = analyticsDays > 0 ? analyticsDays : 730;
@@ -575,70 +592,119 @@ async function loadVolatility() {
         if (!data.success) throw new Error(data.error || `${asset} volatility failed`);
         return [asset, data];
     }));
+    if (requestId !== volatilityRequestId) return;
     results.forEach(result => {
         if (result.status === 'fulfilled') volatilityData[result.value[0]] = result.value[1];
     });
-    loading.style.display = 'none';
+    const missing = ['HYPE', 'BTC', 'ETH'].filter(asset => !volatilityData[asset]);
+    loading.style.display = missing.length ? 'block' : 'none';
+    loading.textContent = missing.length ? `Price history unavailable for ${missing.join(', ')}.` : '';
     renderVolatility();
 }
 
-function initAnalyticsScrollSpy() {
-    const links = Array.from(document.querySelectorAll('#analytics-act-nav a[data-act]'));
-    const targets = links.map(link => document.getElementById(link.dataset.act)).filter(Boolean);
-    if (!targets.length) return;
-    const observer = new IntersectionObserver(entries => {
-        const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (!visible.length) return;
-        links.forEach(link => link.classList.toggle('active', link.dataset.act === visible[0].target.id));
-    }, { rootMargin: '-90px 0px -65% 0px', threshold: 0 });
-    targets.forEach(target => observer.observe(target));
+function setResearchScope() {
+    const url = new URL(location.href);
+    const nextDays = url.searchParams.get('days');
+    const chainParam = url.searchParams.get('chain_id');
+    const nextChain = ({'1': 'ethereum', '999': 'hyperevm'})[chainParam] || chainParam;
+    const days = ['0', '30', '90', '365'].includes(nextDays) ? Number(nextDays) : 365;
+    const chain = ['hyperevm', 'ethereum'].includes(nextChain) ? nextChain : 'all';
+    if (days !== analyticsDays || chain !== analyticsChain) analyticsOverview = null;
+    analyticsDays = days;
+    analyticsChain = chain;
+    const panels = Array.from(document.querySelectorAll('[data-research-panel]'));
+    researchPanel = panels.some(panel => '#' + panel.id === url.hash) ? url.hash.slice(1) : 'act-yield';
+    panels.forEach(panel => { panel.hidden = panel.id !== researchPanel; });
+    document.querySelectorAll('.research-views a').forEach(link => {
+        if (link.hash === '#' + researchPanel) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#analytics-range-tabs button, #analytics-chain-tabs button').forEach(button => {
+        const active = button.dataset.days !== undefined ? Number(button.dataset.days) === days : button.dataset.chain === chain;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    document.getElementById('research-chain-group').hidden = researchPanel === 'act-volatility';
 }
 
-function setAnalyticsError(error) {
+async function refreshAnalytics() {
+    setResearchScope();
+    const requestId = ++researchRequestId;
+    ++surfaceRequestId;
+    ++volatilityRequestId;
     const status = document.getElementById('analytics-data-status');
-    status.textContent = `Data unavailable · ${error.message}`;
-    status.classList.add('error-text');
-}
-
-async function refreshAnalytics({ refreshVolatility = false, resetSurface = false } = {}) {
+    status.classList.remove('error-text');
+    if (researchPanel === 'act-volatility') {
+        status.textContent = `Daily reference prices · ${analyticsDays ? windowLabel() : 'up to 730 days'}`;
+        await loadVolatility();
+        return;
+    }
+    const panel = document.getElementById(researchPanel);
+    panel.setAttribute('aria-busy', 'true');
     try {
-        const overview = await loadAnalyticsOverview();
-        if (!overview) return;
-        await Promise.allSettled([
-            loadSurface({ resetInputs: resetSurface }),
-            refreshVolatility ? loadVolatility() : Promise.resolve(),
-        ]);
+        if (!analyticsOverview) {
+            status.textContent = 'Loading observations…';
+            const response = await fetch(chainUrl(`/api/analytics/overview?days=${analyticsDays}`));
+            const data = await response.json();
+            if (requestId !== researchRequestId) return;
+            if (!response.ok || !data.success) throw new Error('Recorded executions are temporarily unavailable.');
+            analyticsOverview = data;
+            populateSurfaceAssets(data);
+        }
+        const series = analyticsOverview.notional_series || [];
+        const lastDate = series[series.length - 1]?.date;
+        const observed = lastDate ? ` · latest ${lastDate} UTC` : '';
+        status.textContent = `${formatNumber(analyticsOverview.totals.trade_count, 0)} executions · ${windowLabel()}${observed}`;
+        panel.removeAttribute('aria-busy');
+        if (researchPanel === 'act-yield') {
+            renderPremiumComparison(analyticsOverview);
+            drawYieldChart();
+        } else if (researchPanel === 'act-flow') {
+            drawResearchChart('notional-stream-chart', () => renderNotionalStream(analyticsOverview));
+            drawResearchChart('strategy-mix-chart', () => renderStrategyMix(analyticsOverview));
+        } else {
+            await loadSurface({resetInputs: true});
+        }
     } catch (error) {
-        setAnalyticsError(error);
+        if (requestId !== researchRequestId) return;
+        status.textContent = 'Research data unavailable. Reload to try again.';
+        status.classList.add('error-text');
+        panel.hidden = true;
+    } finally {
+        if (requestId === researchRequestId) panel.removeAttribute('aria-busy');
     }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    refreshAnalytics({ refreshVolatility: true, resetSurface: true });
-    initAnalyticsScrollSpy();
-
-    document.getElementById('analytics-range-tabs').addEventListener('click', event => {
-        const button = event.target.closest('[data-days]');
-        if (!button) return;
-        analyticsDays = Number(button.dataset.days);
-        document.querySelectorAll('#analytics-range-tabs .tab-button').forEach(item => item.classList.toggle('active', item === button));
-        refreshAnalytics({ refreshVolatility: true });
+    window.addEventListener('popstate', refreshAnalytics);
+    window.addEventListener('hashchange', () => {
+        if ('#' + researchPanel !== location.hash) refreshAnalytics();
     });
-
-    document.getElementById('analytics-chain-tabs').addEventListener('click', event => {
-        const button = event.target.closest('[data-chain]');
-        if (!button) return;
-        analyticsChain = button.dataset.chain || 'all';
-        document.querySelectorAll('#analytics-chain-tabs .tab-button').forEach(item => item.classList.toggle('active', item === button));
-        refreshAnalytics({ resetSurface: true });
+    document.querySelector('.research-views').addEventListener('click', event => {
+        const link = event.target.closest('a');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+        refreshAnalytics();
     });
+    document.querySelector('.research-toolbar').addEventListener('click', event => {
+        const button = event.target.closest('[data-days], [data-chain]');
+        if (!button) return;
+        const url = new URL(location.href);
+        if (button.dataset.days) url.searchParams.set('days', button.dataset.days);
+        if (button.dataset.chain) url.searchParams.set('chain_id', button.dataset.chain);
+        history.replaceState(null, '', url);
+        refreshAnalytics();
+    });
+    document.getElementById('yield-chart-choice').addEventListener('change', drawYieldChart);
+    refreshAnalytics();
 
     document.getElementById('strategy-mix-tabs').addEventListener('click', event => {
         const button = event.target.closest('[data-strategy-mix]');
         if (!button) return;
         strategyMixMode = button.dataset.strategyMix;
         document.querySelectorAll('#strategy-mix-tabs .tab-button').forEach(item => item.classList.toggle('active', item === button));
-        if (analyticsOverview) renderStrategyMix(analyticsOverview);
+        if (analyticsOverview) drawResearchChart('strategy-mix-chart', () => renderStrategyMix(analyticsOverview));
     });
 
     document.getElementById('surface-type-tabs').addEventListener('click', event => {

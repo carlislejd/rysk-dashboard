@@ -13,7 +13,7 @@ function node(id) {
 const pending = [];
 const context = vm.createContext({
     document: { getElementById: node, querySelectorAll() { return [node('window-label')]; }, addEventListener() {} },
-    withChain: path => path,
+    withChain: path => path, formatNumber: String, compactCurrency: value => '$' + value,
     fetch: url => new Promise((resolve, reject) => pending.push({ url, resolve, reject })),
 });
 vm.runInContext(fs.readFileSync('static/js/protocol.js', 'utf8'), context);
@@ -21,6 +21,22 @@ const call = (fn, ...args) => context[fn](...args);
 assert.equal(call('protocolComparison', { change_pct: -100 }, 30, true), 'Recorded activity · collection may be incomplete');
 assert.equal(call('protocolPercent', null), '—');
 assert.equal(call('protocolPercent', 0), '0.0%');
+
+const paceData = {
+    daily_activity: [{current: {notional: 10}, previous: {notional: 5}}, {current: {notional: 0}, previous: {notional: 3}}],
+    window: {comparison_available: true, start_at: 0, end_at: 2 * 86400},
+    observation: {is_stale: false, last_trade_at: 43200},
+    metrics: {trades: {value: 1, previous: 2}, notional: {value: 10, previous: 8}},
+};
+call('renderTradingPace', paceData);
+assert.match(node('pace-chart').innerHTML, /class="pace-prior"/);
+assert.match(node('pace-reading').textContent, /compared with \$4 /);
+paceData.window.comparison_available = false;
+paceData.observation.is_stale = true;
+call('renderTradingPace', paceData);
+assert.doesNotMatch(node('pace-chart').innerHTML, /class="pace-prior"/);
+assert.match(node('pace-chart').innerHTML, /Coverage ends/);
+assert.match(node('pace-chart').innerHTML, /class="pace-current" points="0.00,125.00 150.00,6.00"/);
 
 async function verifySelectionIsolation() {
     vm.runInContext('var renders = []; renderProtocolOverview = data => renders.push(data.label);', context);

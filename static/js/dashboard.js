@@ -14,9 +14,10 @@ function renderOpenPositionsPage(page) {
     const container = document.getElementById('open-positions-container');
     if (!container) return;
 
+    const disclosure = document.getElementById('portfolio-open-records');
+    if (disclosure && (portfolioDteSelection || portfolioExposureSelection)) disclosure.open = true;
     const filteredPositions = openPositionsData.filter(position => {
-        const dte = Number(position.days_to_expiry || 0);
-        const dteMatch = !portfolioDteSelection || (portfolioDteSelection === '0-3' ? dte >= 0 && dte <= 3 : portfolioDteSelection === '3-7' ? dte > 3 && dte <= 7 : portfolioDteSelection === '7-14' ? dte > 7 && dte <= 14 : dte > 14);
+        const dteMatch = !portfolioDteSelection || portfolioDteSelection === expiryBucket(position);
         const exposureMatch = !portfolioExposureSelection || ((position.symbol || '').toUpperCase() === portfolioExposureSelection.symbol && (position.type || '').toLowerCase() === portfolioExposureSelection.type);
         return dteMatch && exposureMatch;
     });
@@ -45,6 +46,7 @@ function renderOpenPositionsPage(page) {
                     <th data-sort-key="strike">Strike</th>
                     <th data-sort-key="premium">Premium</th>
                     <th data-sort-key="apr">APR</th>
+                    <th>At reference price</th>
                     <th data-sort-key="status">Status</th>
                 </tr>
             </thead>
@@ -64,6 +66,7 @@ function renderOpenPositionsPage(page) {
                 <td data-sort-key="strike" data-sort-value="${pos.strike ?? ''}">${formatStrike(pos.strike)}</td>
                 <td data-sort-key="premium" data-sort-value="${pos.premium ?? ''}">${formatCurrency(pos.premium || 0)}</td>
                 <td data-sort-key="apr" data-sort-value="${pos.apr ?? ''}">${formatPercentage(pos.apr)}</td>
+                <td>${positionMoneyness(pos)}</td>
                 <td data-sort-key="status" data-sort-value="${pos.status || ''}">${statusBadge(pos.status)}</td>
             </tr>
         `;
@@ -152,7 +155,7 @@ function updateAccountFilter() {
     walletAddresses.forEach(address => {
         const option = document.createElement('option');
         option.value = address.toLowerCase();
-        option.textContent = formatAddress(address);
+        option.textContent = address;
         accountFilterEl.appendChild(option);
     });
     accountFilterEl.style.display = walletAddresses.length > 1 ? '' : 'none';
@@ -182,15 +185,27 @@ function fetchWithAccount(path, params = {}, request = null) {
     return fetch(buildUrl(path, finalParams), request ? { signal: request.controller.signal } : undefined);
 }
 
-function updateAccountUI(address) {
-    const display = walletAddresses.length > 1 && selectedWallet === 'all'
-        ? `${walletAddresses.length} wallets combined`
-        : (walletAddresses.length > 1
-            ? `${formatAddress(address)} (filtered)`
-            : (walletAddresses[0] || address || 'Not set'));
+function renderAccountIdentity(address, chainIds = []) {
+    const combined = walletAddresses.length > 1 && selectedWallet === 'all';
     if (accountDisplayEl) {
-        accountDisplayEl.textContent = display;
+        accountDisplayEl.textContent = combined ? `${walletAddresses.length} wallets combined` : (address || 'Not set');
+        if (!combined && /^0x[0-9a-f]{40}$/i.test(address)) {
+            const link = document.createElement('a');
+            const ethereumOnly = chainIds.includes(1) && !chainIds.includes(999);
+            const explorer = ethereumOnly ? 'Etherscan' : 'HyperEVMScan';
+            link.href = (ethereumOnly ? 'https://etherscan.io/address/' : 'https://hyperevmscan.io/address/') + address;
+            link.textContent = address;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.setAttribute('aria-label', `View ${address} on ${explorer} (opens in a new tab)`);
+            link.title = 'View on ' + explorer;
+            accountDisplayEl.replaceChildren(link);
+        }
     }
+}
+
+function updateAccountUI(address) {
+    renderAccountIdentity(address);
     const accountBar = document.querySelector('.account-bar');
     if (accountBar) {
         accountBar.classList.toggle('needs-wallet', !address);
@@ -222,7 +237,6 @@ let portfolioSelectionAccount = '';
 let historyDataCache = null;
 let historyDataTimestamp = null;
 let historyModalInitialized = false;
-let accountOutcomesExpanded = false;
 
 function getTokenClass(token) {
     return token.toLowerCase();
@@ -272,68 +286,10 @@ async function loadPositions(request = null) {
 
         let html = '';
 
-        if (Object.keys(summary).length > 0) {
-            const weightedApr = summary.open_weighted_apr;
-            const hasWeightedApr = weightedApr !== null && weightedApr !== undefined;
-            const aprCard = hasWeightedApr ? `
-                <div class="summary-card">
-                    <span class="summary-label">Open entry APR</span>
-                    <span class="summary-value">${formatPercentage(weightedApr)}</span>
-                </div>
-            ` : '';
-
-            html += `
-                <div class="summary-grid">
-                    <div class="summary-card">
-                        <span class="summary-label">Open Positions</span>
-                        <span class="summary-value">${formatNumber(summary.open_count || 0, 0)}</span>
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Open Notional</span>
-                        <span class="summary-value" title="${formatCurrency(summary.open_notional_total || 0)}">${formatTileCurrency(summary.open_notional_total || 0)}</span>
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Net Premium</span>
-                        <span class="summary-value" title="${formatCurrency(summary.open_premium_total || 0)}">${formatTileCurrency(summary.open_premium_total || 0)}</span>
-                    </div>
-                    ${aprCard}
-                </div>
-            `;
-        }
-
         const openTotalCount = summary.open_count || openPositions.length;
         const openTitleCount = openPositions.length === openTotalCount
             ? openPositions.length
             : `${openPositions.length} of ${openTotalCount}`;
-
-        if (assetSummary.length > 0) {
-            html += '<div class="asset-summary-grid">';
-            for (const asset of assetSummary) {
-                html += `
-                    <div class="asset-card" data-asset="${asset.symbol}">
-                        <div class="asset-card-header">
-                            <span class="asset-symbol">${asset.symbol}</span>
-                            <span class="asset-count">${formatNumber(asset.count, 0)} positions</span>
-                        </div>
-                        <div class="asset-card-metrics">
-                            <div class="asset-metric">
-                                <span class="asset-metric-label">Quantity</span>
-                                <span class="asset-metric-value">${formatNumber(asset.quantity_total, 4)}</span>
-                            </div>
-                            <div class="asset-metric">
-                                <span class="asset-metric-label">Notional</span>
-                                <span class="asset-metric-value">${formatCurrency(asset.notional_total || 0)}</span>
-                            </div>
-                            <div class="asset-metric">
-                                <span class="asset-metric-label">Avg APR</span>
-                                <span class="asset-metric-value">${asset.avg_apr ? formatPercentage(asset.avg_apr) : '—'}</span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }
-            html += '</div>';
-        }
 
         html += `
             <div id="positions-detail" class="positions-detail" style="display:none;" aria-label="Account position detail panel">
@@ -353,8 +309,18 @@ async function loadPositions(request = null) {
             </div>
         `;
 
-        html += `<h3 class="subsection-title">Current Open Option Positions (${openTitleCount})</h3>`;
-        html += '<div id="open-positions-container"></div>';
+        if (openPositions.length) {
+            html += `<details id="portfolio-open-records" class="analysis-records"><summary>Inspect open positions <span>${openTitleCount}</span></summary>`;
+            if (assetSummary.length) {
+                html += '<p class="records-label">Inspect an asset</p><div class="portfolio-assets">';
+                for (const asset of assetSummary) {
+                    const symbol = historyText(asset.symbol);
+                    html += `<button class="asset-card" type="button" data-asset="${historyText(assetSummaryKey(asset))}">${symbol} ${historyText(asset.chain_name || '')} <span>${formatNumber(asset.count, 0)}</span></button>`;
+                }
+                html += '</div>';
+            }
+            html += '<div id="open-positions-container" class="records-table"></div></details>';
+        }
 
         content.innerHTML = html;
         content.style.display = 'block';
@@ -372,7 +338,7 @@ async function loadPositions(request = null) {
             asset_summary: assetSummary,
         });
 
-        if (previousAsset && assetSummary.some(a => a.symbol === previousAsset)) {
+        if (previousAsset && assetSummary.some(a => assetSummaryKey(a) === previousAsset)) {
             showAssetPositions(previousAsset);
         } else {
             selectedAssetSymbol = null;
@@ -432,10 +398,7 @@ async function loadHistory(request = null) {
         }
 
         const history = data.history || {};
-        const trades = history.trades || [];
         const expiredPositions = history.expired_positions || [];
-        const summary = history.summary || {};
-
         historyDataCache = history;
         historyDataTimestamp = new Date();
 
@@ -446,71 +409,13 @@ async function loadHistory(request = null) {
 
         let html = '';
 
-        if (Object.keys(summary).length > 0) {
-            const assignedSubtext = summary.assigned_notional_total ? `<span class="summary-subtext">${formatCurrency(summary.assigned_notional_total || 0)} Notional Assigned</span>` : '';
-
-            html += `
-                <div class="summary-grid">
-                    <div class="summary-card">
-                        <span class="summary-label">Expired Positions</span>
-                        <span class="summary-value">${formatNumber(summary.expired_count || expiredPositions.length || 0, 0)}</span>
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Net Premium</span>
-                        <span class="summary-value" title="${formatCurrency(summary.net_premium || 0)}">${formatTileCurrency(summary.net_premium || 0)}</span>
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Total Notional</span>
-                        <span class="summary-value" title="${formatCurrency(summary.total_notional || 0)}">${formatTileCurrency(summary.total_notional || 0)}</span>
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Assigned Positions</span>
-                        <span class="summary-value">${formatNumber(summary.assigned_count || 0, 0)}</span>
-                        ${assignedSubtext}
-                    </div>
-                    <div class="summary-card">
-                        <span class="summary-label">Returned Positions</span>
-                        <span class="summary-value">${formatNumber(summary.returned_count || 0, 0)}</span>
-                    </div>
-                </div>
-            `;
-        }
-
-        const assetOutcomes = summary.asset_outcomes || [];
-        html += `<div class="chart-card" style="margin: 0 0 12px; width:100%;"><h3 class="subsection-title">Outcome composition by asset <span class="heading-detail">/ all loaded history</span></h3><div id="history-outcome-chart" class="chart-container rysk-chart" style="height:240px"></div><label>Asset outcome <select id="history-outcome-select"><option value="">All historical outcomes</option></select></label><button id="history-outcome-clear" class="rysk-chart-control" type="button" hidden>Clear selection</button><div id="history-outcome-selection" class="selection-chips" aria-live="polite"></div></div>`;
-        if (assetOutcomes.length > 0) {
-            html += `<h3 class="subsection-title">Expiry Outcomes by Asset (${assetOutcomes.length})</h3>`;
-            html += `<div class="history-actions" style="justify-content: flex-start; margin-bottom: 6px;">`;
-            html += `<button id="outcomes-show-all" class="terminal-button">All Expired</button>`;
-            if (assetOutcomes.length > 5) {
-                html += `<button id="outcomes-toggle-assets" class="terminal-button">Show all ${assetOutcomes.length}</button>`;
-            }
-            html += `</div>`;
-            html += `<div class="asset-summary-grid outcome-grid">`;
-            assetOutcomes.forEach((outcome, index) => {
-                const symbol = outcome.symbol || '—';
-                const totalPositions = formatNumber(outcome.total_positions || 0, 0);
-                const assignedCount = formatNumber(outcome.assigned_count || 0, 0);
-                const assignedNotional = formatCurrency(outcome.assigned_notional || 0);
-                const hidden = index >= 5 && !accountOutcomesExpanded;
-
-                html += `
-                    <div class="asset-card outcome-card" data-outcome-extra="${index >= 5 ? 'true' : 'false'}" style="${hidden ? 'display: none;' : ''}">
-                        <span class="asset-summary-symbol token-badge ${getTokenClass(symbol)}">${symbol}</span>
-                        <span class="asset-summary-count">${totalPositions} Expired</span>
-                        <span class="asset-summary-notional">${assignedCount} Assigned · ${assignedNotional}</span>
-                    </div>
-                `;
-            });
-            html += `</div>`;
-        }
-
+        html += `<div class="chart-card" style="margin: 0 0 12px; width:100%;"><h3 class="subsection-title">Settlement mix by asset <span class="heading-detail">share of recorded strike notional · all loaded history</span></h3><div id="history-outcome-chart" class="chart-container rysk-chart" style="height:240px"></div><label>Asset outcome <select id="history-outcome-select"><option value="">All historical outcomes</option></select></label><button id="history-outcome-clear" class="rysk-chart-control" type="button" hidden>Clear selection</button><div id="history-outcome-selection" class="selection-chips" aria-live="polite"></div></div>`;
         html += `
             <div id="history-apr-chart" class="chart-card" style="display:none; margin-top: 0; margin-bottom: 10px; width:100%;">
                 <h3 class="subsection-title" id="history-apr-chart-title">APR Scatter</h3>
                 <div id="history-apr-chart-plot" style="height:320px; width:100%;"></div>
             </div>
-            <div id="expired-section"></div>
+            <div id="expired-section" class="records-table"></div>
         `;
 
         content.innerHTML = html;
@@ -680,14 +585,6 @@ function renderHistoryOutcomeComposition(expiredPositions) {
         renderWalletHistory();
     };
     select.onchange = () => apply(select.value);
-    const allButton = document.getElementById('outcomes-show-all');
-    if (allButton) allButton.onclick = () => { select.value = ''; apply(''); };
-    const toggleButton = document.getElementById('outcomes-toggle-assets');
-    if (toggleButton) toggleButton.onclick = () => {
-        accountOutcomesExpanded = !accountOutcomesExpanded;
-        document.querySelectorAll('[data-outcome-extra="true"]').forEach(card => card.style.display = accountOutcomesExpanded ? '' : 'none');
-        toggleButton.textContent = accountOutcomesExpanded ? 'Show fewer' : 'Show all assets';
-    };
     document.getElementById('history-outcome-clear').onclick = () => { select.value = ''; apply(''); };
     document.getElementById('history-outcome-clear').hidden = !select.value;
     const selectionLabel = document.getElementById('history-outcome-selection');
@@ -800,45 +697,6 @@ function renderExpiredSection(expiredPositions, summary, filterSymbol = null, pa
             const targetPage = Number(btn.getAttribute('data-page'));
             if (!Number.isFinite(targetPage)) return;
             renderExpiredSection(expiredPositions, summary, filterSymbol, targetPage);
-        });
-    });
-}
-
-function setupOutcomeFilters(expiredPositions, summary) {
-    const cards = document.querySelectorAll('.outcome-card');
-    const allButton = document.getElementById('outcomes-show-all');
-    const toggleButton = document.getElementById('outcomes-toggle-assets');
-
-    const clearSelection = () => {
-        cards.forEach(card => card.classList.remove('selected'));
-    };
-
-    if (allButton) {
-        allButton.addEventListener('click', () => {
-            clearSelection();
-            renderExpiredSection(expiredPositions, summary, null, 1);
-            renderAprChart(expiredPositions, null);
-        });
-    }
-
-    if (toggleButton) {
-        toggleButton.addEventListener('click', () => {
-            accountOutcomesExpanded = !accountOutcomesExpanded;
-            document.querySelectorAll('[data-outcome-extra="true"]').forEach(card => {
-                card.style.display = accountOutcomesExpanded ? '' : 'none';
-            });
-            toggleButton.textContent = accountOutcomesExpanded ? 'Show fewer' : `Show all ${cards.length}`;
-        });
-    }
-
-    cards.forEach(card => {
-        card.style.cursor = 'pointer';
-        card.addEventListener('click', () => {
-            clearSelection();
-            card.classList.add('selected');
-            const symbol = card.querySelector('.asset-summary-symbol')?.textContent || '';
-            renderExpiredSection(expiredPositions, summary, symbol, 1);
-            renderAprChart(expiredPositions, symbol);
         });
     });
 }
@@ -1280,88 +1138,19 @@ function renderDeepDiveInline(history) {
     const existing = document.getElementById('deep-dive-inline');
     if (existing) existing.remove();
 
-    const summary = history.summary || {};
     const expiredPositions = history.expired_positions || [];
-    const assetOutcomes = summary.asset_outcomes || [];
-    const totalPositions = summary.expired_count || expiredPositions.length || 0;
-    const assignedCount = summary.assigned_count || 0;
-    const returnedCount = summary.returned_count || 0;
-    const assignmentRate = totalPositions ? (assignedCount / totalPositions) * 100 : 0;
-    const returnRate = totalPositions ? (returnedCount / totalPositions) * 100 : 0;
-    const avgPremiumPerPosition = totalPositions ? (summary.net_premium || 0) / totalPositions : 0;
-
-    const aprValues = expiredPositions
-        .map(p => (p.apr !== null && p.apr !== undefined) ? Number(p.apr) : null)
-        .filter(v => v !== null && !Number.isNaN(v));
-    const avgApr = aprValues.length ? aprValues.reduce((acc, val) => acc + val, 0) / aprValues.length : null;
-    const maxApr = aprValues.length ? Math.max(...aprValues) : null;
-    const minApr = aprValues.length ? Math.min(...aprValues) : null;
-
-    const premiumValues = expiredPositions.map(p => Number(p.premium || 0));
-    const maxPremium = premiumValues.length ? Math.max(...premiumValues) : 0;
-    const totalPremium = summary.net_premium != null
-        ? Number(summary.net_premium)
-        : premiumValues.reduce((acc, val) => acc + val, 0);
-
-    const assignedNotional = summary.assigned_notional_total || 0;
-    const avgAssignmentNotional = assignedCount ? assignedNotional / assignedCount : 0;
-
-    if (totalPositions === 0) return;
-
-    const div = document.createElement('div');
+    if (!expiredPositions.length) return;
+    const div = document.createElement('details');
     div.id = 'deep-dive-inline';
-
-    let html = '';
-
-    // Performance overview grid
-    html += '<h3 class="subsection-title" style="margin-top: 24px;">Deep Dive — Performance Overview</h3>';
-    html += '<div class="summary-grid">';
-    html += `<div class="summary-card"><span class="summary-label">Assignment Rate</span><span class="summary-value">${formatPercentage(assignmentRate, 2)}</span><span class="summary-subtext">${formatNumber(assignedCount, 0)} assigned legs</span></div>`;
-    html += `<div class="summary-card"><span class="summary-label">Return Rate</span><span class="summary-value">${formatPercentage(returnRate, 2)}</span><span class="summary-subtext">${formatNumber(returnedCount, 0)} returned legs</span></div>`;
-    html += `<div class="summary-card"><span class="summary-label">Premium Collected</span><span class="summary-value">${formatCurrency(totalPremium)}</span><span class="summary-subtext">Avg ${formatCurrency(avgPremiumPerPosition)}</span></div>`;
-    html += `<div class="summary-card"><span class="summary-label">Avg APR</span><span class="summary-value">${avgApr !== null ? formatPercentage(avgApr) : '—'}</span><span class="summary-subtext">Low ${minApr !== null ? formatPercentage(minApr) : '—'} · High ${maxApr !== null ? formatPercentage(maxApr) : '—'}</span></div>`;
-    html += `<div class="summary-card"><span class="summary-label">Largest Premium</span><span class="summary-value">${formatCurrency(maxPremium)}</span></div>`;
-    html += `<div class="summary-card"><span class="summary-label">Assigned Notional</span><span class="summary-value">${formatCurrency(assignedNotional)}</span><span class="summary-subtext">Avg ${formatCurrency(avgAssignmentNotional || 0)}</span></div>`;
-    html += '</div>';
-
-    // By Asset table
-    if (assetOutcomes.length > 0) {
-        html += '<h3 class="subsection-title">Deep Dive — By Asset</h3>';
-        html += '<div style="overflow-x: auto;">';
-        html += '<table class="data-table">';
-        html += '<thead><tr><th>Asset</th><th>Expired</th><th>Assigned</th><th>Returned</th><th>Assignment Rate</th><th>Premium</th><th>Total Notional</th><th>Assigned Notional</th></tr></thead>';
-        html += '<tbody>';
-        for (const outcome of assetOutcomes) {
-            const assetTotal = outcome.total_positions || 0;
-            const assetAssigned = outcome.assigned_count || 0;
-            const assetReturned = outcome.returned_count || 0;
-            const assetAssignmentRate = assetTotal ? (assetAssigned / assetTotal) * 100 : 0;
-            const premiumTotal = outcome.premium_total || 0;
-            const totalNotional = outcome.total_notional || 0;
-            const assetAssignedNotional = outcome.assigned_notional || 0;
-
-            html += '<tr>';
-            html += `<td><span class="token-badge ${getTokenClass(outcome.symbol)}">${outcome.symbol}</span></td>`;
-            html += `<td>${formatNumber(assetTotal, 0)}</td>`;
-            html += `<td>${formatNumber(assetAssigned, 0)}</td>`;
-            html += `<td>${formatNumber(assetReturned, 0)}</td>`;
-            html += `<td>${formatPercentage(assetAssignmentRate)}</td>`;
-            html += `<td>${formatCurrency(premiumTotal)}</td>`;
-            html += `<td>${formatCurrency(totalNotional)}</td>`;
-            html += `<td>${formatCurrency(assetAssignedNotional)}</td>`;
-            html += '</tr>';
-        }
-        html += '</tbody></table></div>';
-    }
-
-    // By Expiry table
+    div.className = 'analysis-records';
+    let html = '<summary>Settlement totals by expiry <span>All loaded history</span></summary>';
     const expiryMap = new Map();
     expiredPositions.forEach((position) => {
         const expiryKey = position.expiry_date || 'Unknown';
         const outcome = (position.outcome || 'Unknown');
         const entry = expiryMap.get(expiryKey) || {
             expiry: expiryKey, total: 0, assigned: 0, returned: 0,
-            premiumTotal: 0, aprSum: 0, aprCount: 0, strikeSum: 0, strikeCount: 0
+            premiumTotal: 0, aprSum: 0, aprCount: 0
         };
         entry.total += 1;
         entry.premiumTotal += Number(position.premium || 0);
@@ -1371,10 +1160,6 @@ function renderDeepDiveInline(history) {
             entry.aprSum += Number(position.apr);
             entry.aprCount += 1;
         }
-        if (position.strike !== null && position.strike !== undefined) {
-            entry.strikeSum += Number(position.strike);
-            entry.strikeCount += 1;
-        }
         expiryMap.set(expiryKey, entry);
     });
 
@@ -1383,51 +1168,23 @@ function renderDeepDiveInline(history) {
     });
 
     if (expirySummary.length > 0) {
-        html += '<h3 class="subsection-title">Deep Dive — By Expiry</h3>';
         html += '<div style="overflow-x: auto;">';
         html += '<table class="data-table">';
-        html += '<thead><tr><th>Expiry</th><th>Positions</th><th>Assigned</th><th>Returned</th><th>Assignment Rate</th><th>Premium</th><th>Avg APR</th></tr></thead>';
+        html += '<thead><tr><th>Expiry</th><th>Positions</th><th>Assigned</th><th>Returned</th><th>Assigned / settled</th><th>Premium</th><th>Avg APR</th></tr></thead>';
         html += '<tbody>';
         for (const entry of expirySummary) {
-            const rate = entry.total ? (entry.assigned / entry.total) * 100 : 0;
+            const settled = entry.assigned + entry.returned;
+            const rate = settled ? formatPercentage(entry.assigned / settled * 100) : '—';
             const avgAprEntry = entry.aprCount ? entry.aprSum / entry.aprCount : null;
             html += '<tr>';
-            html += `<td>${entry.expiry}</td>`;
+            html += `<td>${historyText(entry.expiry)}</td>`;
             html += `<td>${formatNumber(entry.total, 0)}</td>`;
             html += `<td>${formatNumber(entry.assigned, 0)}</td>`;
             html += `<td>${formatNumber(entry.returned, 0)}</td>`;
-            html += `<td>${formatPercentage(rate)}</td>`;
+            html += `<td>${rate}</td>`;
             html += `<td>${formatCurrency(entry.premiumTotal)}</td>`;
             html += `<td>${avgAprEntry !== null ? formatPercentage(avgAprEntry) : '—'}</td>`;
             html += '</tr>';
-        }
-        html += '</tbody></table></div>';
-    }
-
-    // Top premium & APR tables
-    const topPremiumPositions = [...expiredPositions]
-        .sort((a, b) => (Number(b.premium || 0) - Number(a.premium || 0)))
-        .slice(0, 5);
-
-    const topAprPositions = [...expiredPositions]
-        .filter(p => p.apr !== null && p.apr !== undefined)
-        .sort((a, b) => Number(b.apr) - Number(a.apr))
-        .slice(0, 5);
-
-    if (topPremiumPositions.length > 0) {
-        html += '<h3 class="subsection-title">Top Premium Harvests</h3>';
-        html += '<div style="overflow-x: auto;"><table class="data-table"><thead><tr><th>Date</th><th>Symbol</th><th>Strategy</th><th>Outcome</th><th>Strike</th><th>Premium</th><th>APR</th><th>Expiry</th></tr></thead><tbody>';
-        for (const pos of topPremiumPositions) {
-            html += `<tr><td>${formatDateLabel(pos.created_at)}</td><td>${pos.symbol || '—'}</td><td>${strategyBadge(pos)}</td><td>${formatPositionOutcome(pos)}</td><td>${formatStrike(pos.strike)}</td><td>${formatCurrency(pos.premium || 0)}</td><td>${formatPercentage(pos.apr)}</td><td>${formatDateLabel(pos.expiry_date)}</td></tr>`;
-        }
-        html += '</tbody></table></div>';
-    }
-
-    if (topAprPositions.length > 0) {
-        html += '<h3 class="subsection-title">Highest APR Captured</h3>';
-        html += '<div style="overflow-x: auto;"><table class="data-table"><thead><tr><th>Date</th><th>Symbol</th><th>Strategy</th><th>Outcome</th><th>Strike</th><th>Premium</th><th>APR</th><th>Expiry</th></tr></thead><tbody>';
-        for (const pos of topAprPositions) {
-            html += `<tr><td>${formatDateLabel(pos.created_at)}</td><td>${pos.symbol || '—'}</td><td>${strategyBadge(pos)}</td><td>${formatPositionOutcome(pos)}</td><td>${formatStrike(pos.strike)}</td><td>${formatCurrency(pos.premium || 0)}</td><td>${formatPercentage(pos.apr)}</td><td>${formatDateLabel(pos.expiry_date)}</td></tr>`;
         }
         html += '</tbody></table></div>';
     }
@@ -1438,142 +1195,83 @@ function renderDeepDiveInline(history) {
 
 // ── Portfolio Health ──
 
-function renderPortfolioHealth(positionsData, historyData) {
-    const healthContent = document.getElementById('health-content');
-    const healthGrid = document.getElementById('health-grid');
-    const healthExpiring = document.getElementById('health-expiring');
-    if (!healthContent || !healthGrid) return;
+function expiryBucket(position) {
+    if (position.days_to_expiry == null || position.days_to_expiry === '') return null;
+    const days = Number(position.days_to_expiry);
+    if (!Number.isFinite(days) || days < 0) return null;
+    if (days <= 3) return '0-3';
+    if (days <= 7) return '3-7';
+    if (days <= 14) return '7-14';
+    return '14+';
+}
 
-    const summary = positionsData?.summary || {};
-    const openPositions = positionsData?.open_positions || [];
-
-    if (!openPositions.length) {
-        healthContent.style.display = 'none';
-        const empty = document.getElementById('health-empty');
-        if (empty) empty.hidden = false;
-        return;
+function summarizeOpenExposure(positions) {
+    let dated = 0, due = 0, omitted = 0;
+    const byAsset = new Map();
+    for (const position of positions) {
+        const amount = Number(position.notional);
+        const bucket = expiryBucket(position);
+        if (!(amount > 0 && Number.isFinite(amount))) { omitted++; continue; }
+        const symbol = String(position.symbol || 'Unknown asset').toUpperCase();
+        byAsset.set(symbol, (byAsset.get(symbol) || 0) + amount);
+        if (!bucket) { omitted++; continue; }
+        dated += amount;
+        if (bucket === '0-3' || bucket === '3-7') due += amount;
     }
+    const total = [...byAsset.values()].reduce((sum, value) => sum + value, 0);
+    const largest = [...byAsset].sort((a, b) => b[1] - a[1])[0];
+    return {dated, due, omitted, total, largest};
+}
+
+function renderPortfolioHealth(positionsData) {
+    const content = document.getElementById('health-content');
     const empty = document.getElementById('health-empty');
-    if (empty) empty.hidden = true;
+    const positions = positionsData?.open_positions || [];
+    content.style.display = positions.length ? 'block' : 'none';
+    empty.hidden = positions.length > 0;
+    if (!positions.length) return;
 
-    // DTE distribution
-    const now = Date.now() / 1000;
-    let dteUnder3d = 0, dte3to7d = 0, dte7to14d = 0, dteOver14d = 0;
-    const expiringThisWeek = [];
+    const {dated, due, omitted, total, largest} = summarizeOpenExposure(positions);
+    const totalCount = positionsData.summary?.open_count || positions.length;
+    const partial = positions.length < totalCount;
+    const scope = partial ? 'dated notional in the loaded positions' : 'dated open notional';
+    document.getElementById('health-headline').textContent = dated
+        ? `${formatPercentage(due / dated * 100, 1)} of ${scope} expires within seven days.`
+        : 'Expiry exposure is unavailable for these positions.';
+    const context = [];
+    if (partial) context.push(`The charts cover ${positions.length} of ${totalCount} open positions, with the earliest expiries loaded first.`);
+    if (dated) context.push(`${formatCurrency(due, 0)} of ${formatCurrency(dated, 0)} with a known expiry.`);
+    if (largest) context.push(`${largest[0]} accounts for ${formatPercentage(largest[1] / total * 100, 1)} of the loaded open notional.`);
+    if (omitted) context.push(`${omitted} position${omitted === 1 ? ' is' : 's are'} missing expiry or usable notional.`);
+    document.getElementById('health-context').textContent = context.join(' ');
+    renderPortfolioExposureCharts(positions);
+}
 
-    for (const pos of openPositions) {
-        const dte = pos.days_to_expiry || 0;
-        if (dte <= 3) { dteUnder3d++; }
-        else if (dte <= 7) { dte3to7d++; }
-        else if (dte <= 14) { dte7to14d++; }
-        else { dteOver14d++; }
+function assetSummaryKey(record) {
+    return String(record.symbol || 'UNKNOWN').toUpperCase() + '|' + (record.chain_id ?? '');
+}
 
-        if (dte <= 7 && dte > 0) {
-            expiringThisWeek.push(pos);
-        }
-    }
-
-    const total = openPositions.length;
-    const nearTermPct = total > 0 ? Math.round((dteUnder3d + dte3to7d) / total * 100) : 0;
-    const nearTermColor = nearTermPct > 60 ? 'var(--color-error)' : nearTermPct > 40 ? 'var(--color-warning)' : 'var(--accent)';
-
-    healthGrid.innerHTML = `
-        <div class="summary-card">
-            <div class="summary-label">Near-Term Weight</div>
-            <div class="summary-value" style="color: ${nearTermColor};">${nearTermPct}%</div>
-            <div class="summary-subtext">${dteUnder3d + dte3to7d} of ${total} within 7d</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">0—3 Days</div>
-            <div class="summary-value">${dteUnder3d}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">&gt;3—7 Days</div>
-            <div class="summary-value">${dte3to7d}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">&gt;7—14 Days</div>
-            <div class="summary-value">${dte7to14d}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">&gt; 14 Days</div>
-            <div class="summary-value">${dteOver14d}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">Open entry APR</div>
-            <div class="summary-value">${summary.open_weighted_apr != null ? formatPercentage(summary.open_weighted_apr) : '—'}</div>
-        </div>
-    `;
-
-    renderPortfolioExposureCharts(openPositions);
-
-    // Expiring this week alert
-    if (expiringThisWeek.length > 0) {
-        // Build price lookup from asset_summary
-        const assetSummary = positionsData?.asset_summary || [];
-        const priceMap = {};
-        for (const a of assetSummary) {
-            if (a.symbol && a.current_price != null) {
-                priceMap[String(a.symbol).toUpperCase()] = a.current_price;
-            }
-        }
-
-        const totalExpiringNotional = expiringThisWeek.reduce((s, p) => s + (p.notional || 0), 0);
-        const totalExpiringPremium = expiringThisWeek.reduce((s, p) => s + (p.premium || 0), 0);
-        const itmCount = expiringThisWeek.filter(p => {
-            const cp = priceMap[String(p.symbol || '').toUpperCase()];
-            if (cp == null || !p.strike) return false;
-            const isPut = (p.type || '').toLowerCase() === 'put';
-            return isPut ? cp < p.strike : cp > p.strike;
-        }).length;
-
-        healthExpiring.innerHTML = `
-            <h3 class="subsection-title">Expiring This Week (${expiringThisWeek.length})</h3>
-            <div style="margin-bottom: 12px; font-size: 0.85em; color: var(--text-muted);">
-                ${formatCurrency(totalExpiringNotional, 0)} notional · ${formatCurrency(totalExpiringPremium)} premium at stake${itmCount > 0 ? ` · <span style="color: var(--color-error);">${itmCount} ITM</span>` : ''}
-            </div>
-            <table class="data-table">
-                <thead><tr><th>Asset</th><th>Strategy</th><th>Strike</th><th>Days</th><th>Premium</th><th>APR</th><th>Status</th></tr></thead>
-                <tbody>${expiringThisWeek.map(p => {
-                    const cp = priceMap[String(p.symbol || '').toUpperCase()];
-                    const isPut = (p.type || '').toLowerCase() === 'put';
-                    const hasPrice = cp != null && p.strike;
-                    const itm = hasPrice && (isPut ? cp < p.strike : cp > p.strike);
-                    const statusColor = !hasPrice ? 'var(--text-muted)' : itm ? 'var(--color-error)' : 'var(--accent)';
-                    const statusLabel = !hasPrice ? '—' : itm ? 'ITM' : 'OTM';
-
-                    return `<tr>
-                        <td>${p.symbol || '—'}</td>
-                        <td>${strategyBadge(p)}</td>
-                        <td>${formatStrike(p.strike)}</td>
-                        <td>${formatNumber(p.days_to_expiry, 1)}</td>
-                        <td>${formatCurrency(p.premium || 0)}</td>
-                        <td>${formatPercentage(p.apr)}</td>
-                        <td><span style="color: ${statusColor}; font-weight: 500; font-size: 0.82em;">${statusLabel}</span></td>
-                    </tr>`;
-                }).join('')}</tbody>
-            </table>
-        `;
-    } else {
-        healthExpiring.innerHTML = '<div style="font-size: 0.85em; color: var(--text-muted); margin-top: 8px;">No positions expiring within 7 days.</div>';
-    }
-
-    healthContent.style.display = 'block';
+function positionMoneyness(position) {
+    const key = assetSummaryKey(position);
+    const price = Number(positionsAssetSummary.find(asset => assetSummaryKey(asset) === key)?.current_price);
+    const strike = Number(position.strike);
+    const type = String(position.type || '').toLowerCase();
+    if (!(price > 0 && strike > 0) || !['call', 'put'].includes(type)) return '—';
+    if (price === strike) return 'At the money';
+    return (type === 'put' ? price < strike : price > strike) ? 'In the money' : 'Out of the money';
 }
 
 function renderPortfolioExposureCharts(openPositions) {
     const api = window.RyskCharts;
     if (!api) return;
     const bins = [
-        { key: '0-3', label: '0–3 days', test: dte => dte >= 0 && dte <= 3 },
-        { key: '3-7', label: '>3–7 days', test: dte => dte > 3 && dte <= 7 },
-        { key: '7-14', label: '>7–14 days', test: dte => dte > 7 && dte <= 14 },
-        { key: '14+', label: '>14 days', test: dte => dte > 14 },
+        { key: '0-3', label: '0–3 days' }, { key: '3-7', label: '>3–7 days' },
+        { key: '7-14', label: '>7–14 days' }, { key: '14+', label: '>14 days' },
     ];
-    const amount = (filter, type) => openPositions.filter(p => filter(Number(p.days_to_expiry || 0)) && (p.type || '').toLowerCase() === type).reduce((sum, p) => sum + Number(p.notional || 0), 0);
+    const amount = (key, type) => openPositions.filter(p => expiryBucket(p) === key && (p.type || '').toLowerCase() === type).reduce((sum, p) => sum + Number(p.notional || 0), 0);
     api.render('portfolio-dte-chart', [
-        { type: 'bar', name: 'Calls', x: bins.map(b => b.label), y: bins.map(b => amount(b.test, 'call')), customdata: bins.map(b => b.key), marker: { color: bins.map(b => portfolioDteSelection === b.key ? '$highlight' : '$call') }, hovertemplate: '%{x}<br>Calls: $%{y:,.0f}<extra></extra>' },
-        { type: 'bar', name: 'Puts', x: bins.map(b => b.label), y: bins.map(b => amount(b.test, 'put')), customdata: bins.map(b => b.key), marker: { color: bins.map(b => portfolioDteSelection === b.key ? '$highlight' : '$put') }, hovertemplate: '%{x}<br>Puts: $%{y:,.0f}<extra></extra>' },
+        { type: 'bar', name: 'Calls', x: bins.map(b => b.label), y: bins.map(b => amount(b.key, 'call')), customdata: bins.map(b => b.key), marker: { color: bins.map(b => portfolioDteSelection === b.key ? '$highlight' : '$call') }, hovertemplate: '%{x}<br>Calls: $%{y:,.0f}<extra></extra>' },
+        { type: 'bar', name: 'Puts', x: bins.map(b => b.label), y: bins.map(b => amount(b.key, 'put')), customdata: bins.map(b => b.key), marker: { color: bins.map(b => portfolioDteSelection === b.key ? '$highlight' : '$put') }, hovertemplate: '%{x}<br>Puts: $%{y:,.0f}<extra></extra>' },
     ], { barmode: 'stack', margin: { l: 52, r: 12, t: 8, b: 42 }, yaxis: { title: 'Notional ($)', tickprefix: '$' }, legend: { orientation: 'h' } });
     const assets = [...new Set(openPositions.map(p => (p.symbol || 'Unknown').toUpperCase()))].sort();
     const dteSelect = document.getElementById('portfolio-dte-select');
@@ -1783,37 +1481,14 @@ function renderAccountPnl(historyData, openPositions) {
     const activePremium = activePositions.reduce((s, p) => s + (p.premium || 0), 0);
     const pendingPremium = pendingPositions.reduce((s, p) => s + (p.premium || 0), 0);
     const totalPremium = otmPremium + itmPremium + activePremium + pendingPremium;
-    const totalNotional = filtered.reduce((s, p) => s + (p.notional || 0), 0);
     // Return rate only counts settled positions
     const settledCount = otmPositions.length + itmPositions.length;
     const returnRate = settledCount > 0 ? (otmPositions.length / settledCount * 100) : 0;
-
-    // Avg APR — use position apr field where available
-    const aprs = filtered.map(p => p.apr).filter(a => a != null && a > 0);
-    const avgApr = aprs.length > 0 ? aprs.reduce((s, a) => s + a, 0) / aprs.length : null;
-
-    // Avg DTE — for active positions use days_to_expiry, for expired use original DTE at entry
-    const dtes = filtered.map(p => {
-        if (p.days_to_expiry != null && p.days_to_expiry > 0) return p.days_to_expiry;
-        // For expired positions, compute original DTE from expiry - created_at
-        if (p.expiry && p.created_at_iso) {
-            const createdTs = new Date(p.created_at_iso).getTime() / 1000;
-            if (createdTs > 0 && p.expiry > createdTs) {
-                return (p.expiry - createdTs) / 86400;
-            }
-        }
-        return null;
-    }).filter(d => d != null);
-    const avgDte = dtes.length > 0 ? dtes.reduce((s, d) => s + d, 0) / dtes.length : null;
 
     // A settled option payoff is separate from collateral returns and open risk.
     // Incomplete settlement inputs cannot silently turn into zero intrinsic.
     const payoff = settledOptionPayoff(filtered);
     const endingPnl = payoff.value;
-
-    const viewLabel = _pnlView === 'monthly' && _pnlSelectedMonth
-        ? _formatMonth(_pnlSelectedMonth)
-        : 'All Time';
 
     const activeLabel = activePositions.length > 0
         ? ` · ${activePositions.length} active`
@@ -1835,38 +1510,9 @@ function renderAccountPnl(historyData, openPositions) {
             <div class="summary-subtext">Gross amounts · ${filtered.length} positions${activeLabel}${pendingLabel}</div>
         </div>
         <div class="summary-card">
-            <div class="summary-label">Premium Expired OTM</div>
-            <div class="summary-value" title="${formatCurrency(otmPremium)}">${formatTileCurrency(otmPremium, 2)}</div>
-            <div class="summary-subtext">${otmPositions.length} positions</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">Premium Expired ITM</div>
-            <div class="summary-value" title="${formatCurrency(itmPremium)}">${formatTileCurrency(itmPremium, 2)}</div>
-            <div class="summary-subtext">${itmPositions.length} positions</div>
-        </div>
-        ${pendingPositions.length > 0 ? `
-        <div class="summary-card">
-            <div class="summary-label">Awaiting Settlement</div>
-            <div class="summary-value" title="${formatCurrency(pendingPremium)}">${formatTileCurrency(pendingPremium, 2)}</div>
-            <div class="summary-subtext">${pendingPositions.length} expired, outcome pending</div>
-        </div>` : ''}
-        <div class="summary-card">
             <div class="summary-label">Returned at expiry</div>
             <div class="summary-value">${settledCount > 0 ? formatPercentage(returnRate) : '—'}</div>
             <div class="summary-subtext">${settledCount > 0 ? `${otmPositions.length} of ${settledCount} settled` : 'No settled positions'}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">Total Notional</div>
-            <div class="summary-value" title="${formatCurrency(totalNotional)}">${formatTileCurrency(totalNotional, 2)}</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">Average entry APR</div>
-            <div class="summary-value">${avgApr != null ? formatPercentage(avgApr) : '—'}</div>
-            <div class="summary-subtext">${aprs.length} positions with APR</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-label">Avg trade duration at entry</div>
-            <div class="summary-value">${avgDte != null ? formatNumber(avgDte, 1) + 'd' : '—'}</div>
         </div>
         <div class="summary-card">
             <div class="summary-label">Option payoff estimate</div>
@@ -1874,6 +1520,17 @@ function renderAccountPnl(historyData, openPositions) {
             <div class="summary-subtext">${assignmentNote}</div>
         </div>
     `;
+
+    const breakdown = document.getElementById('pnl-breakdown');
+    if (breakdown) {
+        const categories = [
+            ['Returned', otmPositions.length, otmPremium], ['Assigned', itmPositions.length, itmPremium],
+            ['Awaiting settlement', pendingPositions.length, pendingPremium], ['Still open', activePositions.length, activePremium],
+        ];
+        breakdown.innerHTML = categories.filter(([, count]) => count > 0).map(([name, count, premium]) =>
+            `<div><dt>${name}</dt><dd>${formatCurrency(premium)} <small>· ${count} position${count === 1 ? '' : 's'}</small></dd></div>`
+        ).join('');
+    }
 
     // --- Build chart ---
     // Sort filtered positions by the relevant date key
@@ -1956,7 +1613,6 @@ function clearPortfolioView() {
     historyDataCache = null; historyDataTimestamp = null; accountCheckedAt = null;
     historyFilters = defaultHistoryFilters(); historyPage = 1;
     _pnlHistoryCache = null; _pnlOpenPositionsCache = []; _pnlSelectedMonth = null;
-    accountOutcomesExpanded = false;
     positionsAssetSummary = []; openPositionsData = []; selectedAssetSymbol = null; selectedAssetExpiry = '';
     portfolioDteSelection = ''; portfolioExposureSelection = null;
     ['positions-content', 'history-content', 'health-content', 'pnl-content'].forEach(id => {
@@ -2017,10 +1673,14 @@ async function loadAllData() {
 
     // Render new sections after all data is loaded
     const posData = _positions_cache.get(currentAccount.toLowerCase());
-    if (posData) renderPortfolioHealth(posData, historyDataCache);
+    if (posData) renderPortfolioHealth(posData);
     // A leg can move from open positions into history at expiry. Never combine
     // a refreshed half with an older half: that can omit or double-count it.
     const complete = results.every(Boolean);
+    if (complete) {
+        const records = [...(posData?.asset_summary || []), ...(historyDataCache?.expired_positions || [])];
+        renderAccountIdentity(currentAccount, [...new Set(records.map(row => Number(row.chain_id)))]);
+    }
     if (complete && historyDataCache && posData) renderAccountPnl(historyDataCache, posData.open_positions || []);
     populateAccountHero(results[0] ? posData : null, results[1] ? historyDataCache : null);
     const pnlStatus = document.getElementById('pnl-data-status');
@@ -2073,7 +1733,7 @@ function populateAccountHero(positionsData, historyData) {
     const rows = [...expired, ...openPositions];
     const hasPremium = positionsData && historyData && rows.every(position => position.premium != null && Number.isFinite(Number(position.premium)));
     const totalPremium = rows.reduce((sum, position) => sum + Number(position.premium || 0), 0);
-    _setAccountHero('hero-net-pnl', hasPremium ? formatTileCurrency(totalPremium) : '—', hasPremium ? 'Gross premium · open + expired positions' : 'Waiting for positions and history', '', hasPremium ? formatCurrency(totalPremium) : '');
+    _setAccountHero('hero-net-pnl', hasPremium ? formatTileCurrency(totalPremium) : '—', hasPremium ? 'Gross premium · loaded open + expired positions' : 'Waiting for positions and history', '', hasPremium ? formatCurrency(totalPremium) : '');
 
     if (!positionsData) {
         ['hero-open-notional', 'hero-open-premium', 'hero-portfolio-apr', 'hero-account-next-expiry'].forEach(id => _setAccountHero(id, '—', 'Positions unavailable'));
@@ -2103,18 +1763,18 @@ function populateAccountHero(positionsData, historyData) {
     // Next expiry — soonest expiring open position
     const dtes = openPositions
         .map(p => p.days_to_expiry)
-        .filter(d => d != null && d > 0);
+        .filter(d => d != null && Number.isFinite(Number(d)) && Number(d) >= 0);
     if (dtes.length) {
         const minDte = Math.min(...dtes);
         const days = Math.round(minDte);
         const dayLabel = days === 0 ? 'today' : days === 1 ? '1 day' : `${days} days`;
-        const expiringSoon = openPositions.filter(p => (p.days_to_expiry || 0) <= 7 && (p.days_to_expiry || 0) > 0).length;
+        const expiringSoon = openPositions.filter(p => ['0-3', '3-7'].includes(expiryBucket(p))).length;
         const sub = expiringSoon > 0
             ? `${expiringSoon} expiring within 7d`
             : `Soonest open leg`;
         _setAccountHero('hero-account-next-expiry', dayLabel, sub);
     } else {
-        _setAccountHero('hero-account-next-expiry', '—', 'No open legs');
+        _setAccountHero('hero-account-next-expiry', '—', openPositions.length ? 'Expiry dates unavailable' : 'No open legs');
     }
 }
 
@@ -2464,8 +2124,8 @@ function showAssetPositions(asset) {
     const detail = document.getElementById('positions-detail');
     if (!detail) return;
 
-    const summary = positionsAssetSummary.find(a => a.symbol === asset);
-    const assetPositions = openPositionsData.filter(pos => (pos.symbol || '').toUpperCase() === asset.toUpperCase());
+    const summary = positionsAssetSummary.find(a => assetSummaryKey(a) === asset);
+    const assetPositions = openPositionsData.filter(pos => assetSummaryKey(pos) === asset);
     const expiryOptions = Array.from(new Set(
         assetPositions
             .map(pos => pos.expiry_date)
@@ -2488,7 +2148,7 @@ function showAssetPositions(asset) {
         positions = assetPositions;
     }
 
-    document.getElementById('positions-detail-title').textContent = `${asset} Open Option Positions`;
+    document.getElementById('positions-detail-title').textContent = `${summary?.symbol || 'Asset'} open positions · ${summary?.chain_name || 'all available records'}`;
     renderAssetDetailFilters(asset, expiryOptions, effectiveExpiry);
 
     const summaryContainer = document.getElementById('positions-detail-summary');

@@ -5,84 +5,72 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rysk Intelligence — Overview</title>
     {% include 'partials/head.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
 </head>
 <body data-page="global">
-{% set page = 'global' %}{% set page_label = 'Overview' %}{% set jumps = [('act-now', 'Protocol activity'), ('act-activity', 'Activity & expiries'), ('act-explore', 'Asset explorer')] %}
+{% set page = 'global' %}{% set page_label = 'Overview' %}{% set jumps = [('act-now', 'Trading activity'), ('open-book', 'Open positions'), ('act-activity', 'Executions & expiries'), ('act-explore', 'Asset explorer')] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
     <main id="workspace" tabindex="-1" class="container app-main">
         <header>
             {% include 'partials/topbar.html' %}
-            <div class="page-intro protocol-intro"><div><div class="page-eyebrow"><span></span> INDEPENDENT PROTOCOL INTELLIGENCE</div><h1>Understand the flow.<br><em>Know your Rysk.</em></h1><p class="page-description">Follow options activity, premiums paid upfront, and the positions behind them.</p></div><a class="portfolio-cta" href="/account"><span data-icon="wallet" aria-hidden="true"></span> Explore my history <span aria-hidden="true">↗</span><small>Public address only. No connection needed.</small></a></div>
+            <div class="page-intro protocol-intro"><div><h1>Protocol <em>overview</em></h1><p class="page-description">Explore how trading activity is changing and where option sellers have capital committed.</p></div></div>
         </header>
-        <div class="protocol-primer"><strong>Collateral → option sale → upfront premium → settlement</strong><span>Covered calls commit an asset. Cash-secured puts commit cash. At expiry, collateral is returned or exchanged at the strike.</span><a href="https://docs.rysk.finance/getting-started/protocol-and-product/how-it-works" target="_blank" rel="noopener noreferrer">How Rysk works ↗</a></div>
+        <nav class="act-nav overview-jumps" id="act-nav" aria-label="Overview sections"><a href="#act-now" data-act="act-now" class="active">Trading activity</a><a href="#open-book" data-act="open-book">Open positions</a><a href="#act-activity" data-act="act-activity">Executions &amp; expiries</a><a href="#act-explore" data-act="act-explore">Asset explorer</a></nav>
         <div class="protocol-toolbar">
             <div><span class="control-label">Network</span><div class="tabs chain-filter-tabs" id="chain-filter-tabs" aria-label="Protocol network"><button class="tab-button active" data-chain="all" aria-pressed="true">All networks</button><button class="tab-button" data-chain="hyperevm" aria-pressed="false">HyperEVM</button><button class="tab-button" data-chain="ethereum" aria-pressed="false">Ethereum</button></div></div>
             <div><span class="control-label">Activity window</span><div class="tabs" id="protocol-range-tabs" aria-label="Protocol activity window"><button class="tab-button" data-protocol-days="7" aria-pressed="false">7d</button><button class="tab-button active" data-protocol-days="30" aria-pressed="true">30d</button><button class="tab-button" data-protocol-days="90" aria-pressed="false">90d</button></div></div>
         </div>
-        <section class="protocol-capital protocol-kpi featured" aria-label="Current open positions">
-            <div id="protocol-open-panel" class="protocol-open-value" aria-busy="true"><div class="hero-kpi-label">Open position notional <button class="metric-help" data-glossary="Notional" aria-label="What is open position notional?">?</button></div><strong id="hero-tvl">—</strong><span id="hero-tvl-sub">Reading recorded open positions…</span><span id="protocol-open-scope">Our recorded positions · all networks · USD</span><span id="protocol-open-observed" role="status">Checking observed activity…</span><span>Strike × quantity · current exposure, independent of the activity window</span></div>
-        </section>
-        <div id="protocol-status" class="protocol-status" role="status" aria-live="polite">Reading recorded protocol activity…</div>
-        <section id="protocol-kpis" class="protocol-kpis" aria-label="Protocol activity metrics" aria-busy="true">
-            <article class="protocol-kpi"><div class="hero-kpi-label"><span data-protocol-window>30d</span> traded notional <button class="metric-help" data-glossary="Notional" aria-label="What is traded notional?">?</button></div><strong id="protocol-notional">—</strong><span id="protocol-notional-comparison">Strike × quantity traded</span><span>Turnover can reuse the same capital.</span></article>
-            <article class="protocol-kpi featured"><div class="hero-kpi-label">Premium paid upfront <button class="metric-help" data-glossary="Premium" aria-label="What does premium measure?">?</button></div><strong id="protocol-premium">—</strong><span id="protocol-premium-comparison">Gross premium, before fees</span></article>
-            <article class="protocol-kpi"><div class="hero-kpi-label">Executions</div><strong id="protocol-trades">—</strong><span id="protocol-trades-comparison">Recorded option trades</span></article>
-            <article class="protocol-kpi"><div class="hero-kpi-label">Premium / notional</div><strong id="protocol-yield">—</strong><span id="protocol-yield-comparison">Unannualized · not investment return</span></article>
-        </section>
-        <nav class="act-nav" id="act-nav" aria-label="Overview sections"><a href="#act-now" data-act="act-now" class="active">Protocol activity</a><a href="#act-activity" data-act="act-activity">Activity &amp; expiries</a><a href="#act-explore" data-act="act-explore">Asset explorer</a></nav>
-
-        <!-- ════════════════════════════════════════════════════════════════
-             ACT 1 — RIGHT NOW
-             What's happening this minute / this week
-             ════════════════════════════════════════════════════════════════ -->
-        <div class="act-divider" id="act-now">
-            <div class="act-title">How the protocol is being used</div>
-            <div class="act-subtitle">Premium generation, strategy choice, and where activity concentrates.</div>
+        <div class="overview-lead" id="act-now">
+            <section class="card pace-card" aria-labelledby="pace-title">
+                <div class="pace-heading"><h2 id="pace-title">Trading pace</h2><span>Cumulative · <span data-protocol-window>30d</span></span></div>
+                <div id="protocol-kpis" class="pace-metrics" role="group" aria-label="Metric to compare" aria-busy="true">
+                    <button type="button" data-pace-metric="notional" aria-pressed="true"><span>Traded notional</span><strong id="protocol-notional">—</strong><small id="protocol-notional-comparison">Loading…</small></button>
+                    <button type="button" data-pace-metric="premium" aria-pressed="false"><span>Gross premium</span><strong id="protocol-premium">—</strong><small id="protocol-premium-comparison">Loading…</small></button>
+                    <button type="button" data-pace-metric="trades" aria-pressed="false"><span>Executions</span><strong id="protocol-trades">—</strong><small id="protocol-trades-comparison">Loading…</small></button>
+                </div>
+                <div id="pace-chart" aria-label="Cumulative recorded activity over elapsed days"></div>
+                <p class="pace-reading" id="pace-reading" role="status">Reading the selected window…</p>
+            </section>
+            <section class="card open-snapshot" aria-labelledby="snapshot-title">
+                <div id="protocol-open-panel" class="protocol-open-value" aria-busy="true">
+                    <h2 id="snapshot-title">Open position notional <button type="button" class="metric-help" data-glossary="Notional" aria-label="What is open position notional?">?</button></h2>
+                    <strong id="hero-tvl">—</strong><span id="hero-tvl-sub">Reading recorded open positions…</span>
+                    <span id="protocol-open-scope">Recorded positions · all networks · USD</span>
+                </div>
+                <div class="snapshot-expiry"><span>Next expiry</span><strong id="hero-next-expiry">—</strong><small id="hero-next-expiry-sub"></small></div>
+                <a id="snapshot-traders" href="/traders?lens=open">Explore seller positioning</a>
+                <details><summary>Measurement &amp; source</summary><p>Strike × quantity for recorded unexpired positions with no settled outcome. This snapshot includes all entry dates.</p><p id="protocol-open-observed"></p></details>
+            </section>
         </div>
-
-        <div class="market-grid">
+        <div id="protocol-status" class="protocol-status" role="status" aria-live="polite">Reading recorded protocol activity…</div>
+        <section class="usage-grid" aria-label="Protocol usage breakdown">
+            <article class="card usage-card"><h2>Strategy mix</h2><p class="card-subtitle">Share of executed strike notional · <span data-protocol-window>30d</span></p><div id="protocol-strategies" class="usage-content"><p class="loading">Reading strategy mix…</p></div><p class="metric-note" id="protocol-yield-note" hidden>Gross premium averaged <strong id="protocol-yield">—</strong> of strike notional.</p><a class="text-action" href="/analytics#act-yield">Compare strategy yields</a></article>
+            <article class="card usage-card"><h2>Leading assets</h2><p class="card-subtitle">Share of traded notional · <span data-protocol-window>30d</span></p><div id="protocol-assets" class="usage-content"><p class="loading">Reading asset mix…</p></div><div id="protocol-chains" class="usage-chain-note"></div></article>
+            <article class="card usage-card"><h2>Settlement outcomes</h2><p class="card-subtitle">Expired trades entered in the selected window</p><div id="protocol-outcomes" class="usage-content"><p class="loading">Reading settlement coverage…</p></div><p class="metric-note">Assignment exchanges collateral at the strike. Returned positions release the original collateral.</p></article>
+        </section>
+        <details class="overview-details history-detail" id="history-detail"><summary>Historical flow by network <span>30d to 1y</span></summary>
             <section class="card flow-card" aria-labelledby="flow-title">
-                <div class="chart-title-row"><div><div class="analytics-eyebrow">PROTOCOL FLOW</div><h2 id="flow-title">Capital in motion</h2></div><div class="tabs" id="flow-range-tabs" aria-label="Flow time window"><button class="tab-button" data-flow-days="30">30d</button><button class="tab-button" data-flow-days="90">90d</button><button class="tab-button active" data-flow-days="365" aria-pressed="true">1y</button></div></div>
+                <div class="chart-title-row"><div><h2 id="flow-title">Daily traded notional</h2></div><div class="tabs" id="flow-range-tabs" aria-label="Flow time window"><button class="tab-button" data-flow-days="30">30d</button><button class="tab-button" data-flow-days="90">90d</button><button class="tab-button active" data-flow-days="365" aria-pressed="true">1y</button></div></div>
                 <div class="flow-total-row"><strong id="flow-total">—</strong><span>executed notional <span id="flow-period">/ past year</span></span></div>
                 <div id="flow-loading" class="loading">Reading historical flow…</div>
                 <div id="flow-chart" class="chart-container" aria-label="Daily executed notional by chain"></div>
                 <div class="flow-footnote"><span><i class="legend-swatch"></i> HyperEVM <i class="legend-swatch ethereum"></i> Ethereum</span><span id="flow-sample">Daily totals · UTC</span></div>
             </section>
-            <section class="card market-brief" aria-labelledby="brief-title">
-                <div class="analytics-eyebrow">THE SHORT READ</div><h2 id="brief-title">Market brief<span class="brief-star" aria-hidden="true">✳</span></h2>
-                <div id="pulse-loading" class="loading">Reading market activity…</div>
-                <div id="pulse-content" style="display:none"><p id="market-narrative" class="market-narrative"></p><div id="pulse-grid" class="brief-metrics"></div></div>
-                <a class="brief-link" href="#act-explore">Explore the underlying assets <span>↗</span></a>
-            </section>
-        </div>
-        <section class="usage-grid" aria-label="Protocol usage breakdown">
-            <article class="card usage-card"><div class="analytics-eyebrow">THE STRATEGIES</div><h2>What sellers choose</h2><p class="card-subtitle">Share of executed strike notional · <span data-protocol-window>30d</span></p><div id="protocol-strategies" class="usage-content"><p class="loading">Reading strategy mix…</p></div><a class="text-action" href="/analytics#act-yield">Compare premiums by strategy ↗</a></article>
-            <article class="card usage-card"><div class="analytics-eyebrow">THE UNDERLYINGS</div><h2>Where activity goes</h2><p class="card-subtitle">Leading assets by notional · <span data-protocol-window>30d</span></p><div id="protocol-assets" class="usage-content"><p class="loading">Reading asset mix…</p></div><div id="protocol-chains" class="usage-chain-note"></div></article>
-            <article class="card usage-card"><div class="analytics-eyebrow">THE OUTCOMES</div><h2>After expiry</h2><p class="card-subtitle">Expired trades entered in the selected window</p><div id="protocol-outcomes" class="usage-content"><p class="loading">Reading settlement coverage…</p></div><p class="metric-note">Returned and assigned describe settlement, not whether the investment was profitable.</p></article>
-        </section>
-        <div class="exposure-heading"><div><span class="analytics-eyebrow">RECORDED EXPOSURE NOW</span><p id="observation-status" class="observation-status" role="status">Checking observed activity…</p></div><a href="/account">See my positions ↗</a></div>
-        <section class="hero-kpis" id="hero-kpis" aria-label="Recorded current exposure">
-            <div class="hero-kpi"><div class="hero-kpi-label">Open positions</div><div class="hero-kpi-value" id="hero-active">—</div><div class="hero-kpi-sub" id="hero-active-sub"></div></div>
-            <div class="hero-kpi"><div class="hero-kpi-label">24h recorded notional</div><div class="hero-kpi-value" id="hero-volume-24h">—</div><div class="hero-kpi-sub" id="hero-volume-24h-sub"></div></div>
-            <div class="hero-kpi"><div class="hero-kpi-label">24h recorded premium</div><div class="hero-kpi-value" id="hero-premium-24h">—</div><div class="hero-kpi-sub" id="hero-premium-24h-sub"></div></div>
-            <div class="hero-kpi"><div class="hero-kpi-label">Next recorded expiry</div><div class="hero-kpi-value" id="hero-next-expiry">—</div><div class="hero-kpi-sub" id="hero-next-expiry-sub"></div></div>
-        </section>
-        <section class="card" aria-labelledby="open-exposure-title">
-            <div class="chart-title-row"><div><div class="analytics-eyebrow">OPEN EXPOSURE</div><h2 id="open-exposure-title">Where capital is committed</h2></div><div class="tabs" id="exposure-view-tabs" aria-label="Open exposure grouping"><button class="tab-button active" data-exposure-view="asset" aria-pressed="true">Asset</button><button class="tab-button" data-exposure-view="expiry" aria-pressed="false">Expiry</button></div></div>
-            <p class="card-subtitle">Open notional, split by calls and puts. Select a bar to inspect the matching open positions.</p>
+        </details>
+        <section id="open-book" class="card" aria-labelledby="open-exposure-title">
+            <div class="chart-title-row"><div><h2 id="open-exposure-title">Where open capital sits</h2></div><div class="tabs" id="exposure-view-tabs" aria-label="Open exposure grouping"><button class="tab-button active" data-exposure-view="asset" aria-pressed="true">Asset</button><button class="tab-button" data-exposure-view="expiry" aria-pressed="false">Expiry</button></div></div>
+            <p class="card-subtitle">Open notional, split by calls and puts. Select a group to inspect its positions, or <a href="/account">open your portfolio</a>.</p>
             <div id="open-exposure-chart" class="chart-container rysk-chart" aria-label="Open notional by asset or expiry"></div>
+            <label class="visually-hidden" for="exposure-row-select">Inspect open exposure</label><select id="exposure-row-select" class="chart-select"><option value="">Inspect open exposure</option></select>
             <div id="open-exposure-selection" class="chart-selection" aria-live="polite"></div>
             <div id="open-position-detail" class="linked-table" hidden><h3 class="subsection-title">Matching open positions</h3><div class="table-scroll"><table class="data-table"><thead><tr><th>Date</th><th>Asset</th><th>Chain</th><th>Type</th><th>Strike</th><th>Expiry</th><th>Notional</th></tr></thead><tbody id="open-position-body"></tbody></table></div><div class="pager" id="open-position-pager"></div></div>
         </section>
-        <section class="card" id="trending-card"><div class="analytics-eyebrow">POSITIONING</div><h2>Trending strikes <span class="heading-detail">/ past 7 days</span></h2><p class="card-subtitle">Ranked by recorded notional. Select a group to filter the execution tape.</p><div id="trending-strikes-chart" class="chart-container rysk-chart" aria-label="Trending strike groups by notional"></div><label class="visually-hidden" for="trending-strikes-select">Trending strike group</label><select id="trending-strikes-select" class="chart-select rysk-chart-control"><option value="">Select a group</option></select><div id="pulse-strikes"></div></section>
-        <div class="act-divider" id="act-activity"><div class="act-title">Activity &amp; expiries</div><div class="act-subtitle">What traded, what settles next, and where the exposure sits.</div></div>
-        <!-- Top Positions for Next Expiry -->
-        <section class="card">
-            <div class="analytics-eyebrow">EXPIRY RUNWAY</div><h2>Positions approaching expiry</h2><p class="card-subtitle">Open notional by expiry. Select a runway bar to inspect matching open positions.</p>
-            <div id="expiry-runway-chart" class="chart-container rysk-chart" aria-label="Open positions by expiry"></div><label class="visually-hidden" for="expiry-runway-select">Expiry runway row</label><select id="expiry-runway-select" class="chart-select rysk-chart-control"><option value="">Select an expiry</option></select><div id="expiry-runway-selection" class="chart-selection" aria-live="polite"></div>
+        <div class="act-divider" id="act-activity"><h2 class="act-title">Executions &amp; expiries</h2></div>
+        <details class="overview-details"><summary>Daily activity summary <span>Latest 24h and 7d</span></summary><div id="pulse-loading" class="loading">Reading activity…</div><div id="pulse-content" style="display:none"><p id="market-narrative"></p><div class="summary-grid" id="pulse-grid"></div></div></details>
+        <details class="overview-details"><summary>Upcoming expiry groups <span>Next expiry · top five groups</span></summary>
             <div id="next-expiry-loading" class="loading">Loading...</div>
-            <div id="next-expiry-content" style="display: none;">
+            <div id="next-expiry-content" class="table-scroll" style="display: none;">
                 <div class="summary-grid" id="next-expiry-header"></div>
                 <table class="data-table" id="next-expiry-table">
                     <thead>
@@ -100,13 +88,16 @@
                     <tbody id="next-expiry-body"></tbody>
                 </table>
             </div>
-        </section>
+        </details>
+        <section class="card" id="trending-card"><h2>Trending strikes <span class="heading-detail">/ past 7 days</span></h2><p class="card-subtitle">Ranked by recorded notional. Select a group to filter the execution tape.</p><div id="trending-strikes-chart" class="chart-container rysk-chart" aria-label="Trending strike groups by notional"></div><label class="visually-hidden" for="trending-strikes-select">Trending strike group</label><select id="trending-strikes-select" class="chart-select rysk-chart-control"><option value="">Select a group</option></select><details class="overview-details"><summary>Inspect strike groups</summary><div id="pulse-strikes" class="table-scroll"></div></details></section>
 
         <!-- Recent Activity -->
         <section class="card">
-            <div class="chart-title-row"><div><div class="analytics-eyebrow">EXECUTION TAPE</div><h2>Latest trades</h2></div><button class="text-action" data-export-table="recent-table" type="button">Export CSV <span aria-hidden="true">↓</span></button></div><p class="card-subtitle">Choose a bar to filter the paginated execution tape. IV is estimated when available.</p>
+            <h2>Recent execution activity</h2><p class="card-subtitle">Select a time bucket to inspect its executions.</p>
             <div class="chart-title-row"><div class="tabs" id="execution-window-tabs" aria-label="Execution time window"><button class="tab-button active" data-execution-window="24h">24h</button><button class="tab-button" data-execution-window="7d">7d</button></div><div class="tabs" id="execution-metric-tabs" aria-label="Execution metric"><button class="tab-button active" data-execution-metric="notional">Notional</button><button class="tab-button" data-execution-metric="premium">Premium</button></div></div>
             <div id="execution-timeline-chart" class="chart-container rysk-chart" aria-label="Execution timeline"></div><label class="visually-hidden" for="execution-bucket-select">Execution time bucket</label><select id="execution-bucket-select" class="chart-select"><option value="">Select a time bucket</option></select><p id="execution-observation" class="chart-note"></p><div id="execution-selection" class="chart-selection" aria-live="polite"></div>
+            <details class="overview-details" id="execution-ledger"><summary>Inspect executions</summary>
+            <button class="text-action ledger-export" data-export-table="recent-table" type="button">Export visible rows as CSV</button>
             <form id="recent-notional-form" class="chart-controls" aria-label="Filter trades by notional">
                 <label for="recent-min-notional">Min notional ($)
                     <input id="recent-min-notional" type="number" min="0" step="any" placeholder="No minimum" inputmode="decimal">
@@ -138,29 +129,13 @@
                 </table>
                 <div class="pager" id="recent-pager"></div>
             </div>
+            </details>
         </section>
 
-        <a class="analytics-handoff" href="/analytics">
-            <div>
-                <span class="analytics-eyebrow">THE RESEARCH DESK</span>
-                <strong>Every trade is part of a bigger picture.</strong>
-                <p>Explore trading activity, historical premiums, and price volatility in Research.</p>
-            </div>
-            <span class="analytics-handoff-arrow">Explore Research ↗</span>
-        </a>
-
-        <!-- ════════════════════════════════════════════════════════════════
-             ACT 3 — EXPLORE
-             Drill down by asset or expiry
-             ════════════════════════════════════════════════════════════════ -->
-        <div class="act-divider" id="act-explore">
-            <div class="act-title">Explore the market</div>
-            <div class="act-subtitle">Click any card to drill into a single asset or expiry</div>
-        </div>
-
+        <div class="act-divider" id="act-explore"><h2 class="act-title">Asset explorer</h2></div>
         <!-- Asset Carousel -->
         <section class="card">
-            <div class="chart-title-row"><div><div class="analytics-eyebrow">THE UNDERLYINGS</div><h2>Asset explorer</h2></div><label class="asset-search"><span data-icon="search" aria-hidden="true"></span><input id="asset-search" type="search" placeholder="Find an asset…" aria-label="Find an asset"></label></div><p class="card-subtitle">All-time activity by asset and chain. Select a card to inspect strikes, expiries, and trades.</p>
+            <div class="chart-title-row"><div><h2>Activity by asset</h2></div><label class="asset-search"><span data-icon="search" aria-hidden="true"></span><input id="asset-search" type="search" placeholder="Find an asset…" aria-label="Find an asset"></label></div><p class="card-subtitle">All-time activity by asset and chain. Select a card to inspect strikes, expiries, and trades.</p>
             <div id="assets-loading" class="loading">Loading assets...</div>
             <div id="assets-content" style="display: none;">
                 <div class="asset-carousel">
@@ -178,7 +153,6 @@
         <section id="asset-detail" class="sidepanel" style="display: none;" aria-label="Asset detail panel">
             <div class="sidepanel-header">
                 <div>
-                    <div class="sidepanel-eyebrow">Global Asset</div>
                     <h2 id="detail-asset-name"></h2>
                 </div>
                 <button id="detail-close" class="detail-close" type="button">Close</button>
@@ -190,7 +164,8 @@
                 <button class="carousel-arrow right" id="expiry-carousel-right">&#8250;</button>
             </div>
             <div id="detail-summary" class="summary-grid" style="margin-bottom: 24px;"></div>
-            <h3 class="subsection-title">Volume Over Time</h3>
+            <details class="overview-details" id="asset-settlements" hidden><summary>All-time settlement counts</summary><dl id="asset-settlement-counts"></dl></details>
+            <h3 class="subsection-title">Volume over time</h3>
             <div id="detail-volume-chart" class="chart-container"></div>
             <div class="chart-section-header">
                 <div>
@@ -208,8 +183,7 @@
         </section>
 
         <!-- Expiry Explorer -->
-        <section class="card">
-            <h2>Expiry Explorer</h2>
+        <details class="overview-details" id="expiry-history"><summary>Browse recorded expiries</summary>
             <div id="expiry-loading" class="loading">Loading expiries...</div>
             <div id="expiry-content" style="display: none;">
                 <div class="asset-carousel" style="margin-top: 0;">
@@ -220,8 +194,8 @@
                 <div class="summary-grid" id="expiry-summary"></div>
                 <div id="expiry-detail-content" style="margin-top: 16px;"></div>
             </div>
-        </section>
-
+        </details>
+        <details class="overview-details"><summary>How Rysk options work</summary><p>Covered calls commit the asset, while cash-secured puts commit cash. Sellers collect premium upfront. At expiry, the collateral is returned or exchanged at the strike.</p><a href="https://docs.rysk.finance/getting-started/protocol-and-product/how-it-works" target="_blank" rel="noopener noreferrer">Rysk protocol guide</a></details>
     {% include 'partials/footer.html' %}
     </main>
     </div>
