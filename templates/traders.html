@@ -11,7 +11,7 @@
 </head>
 <body data-page="traders">
 {% set page = 'traders' %}{% set page_label = 'Traders' %}
-{% set jumps = [('positioning', 'Positioning'), ('leaderboard', 'Leaderboard'), ('market-comparison', 'Seller strategy mix'), ('participation', 'Participation'), ('act-retention', 'Wallet retention')] %}
+{% set jumps = [('positioning', 'Positioning'), ('leaderboard', 'Leaderboard'), ('market-comparison', 'Seller activity'), ('participation', 'Participation'), ('act-retention', 'Wallet retention')] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
         <main id="workspace" tabindex="-1" class="container app-main traders-workspace">
@@ -24,7 +24,7 @@
                     <a class="td-agent-link" id="directory-agent-link" href="/docs?task=traders#connect-agent"><span data-icon="code" aria-hidden="true"></span>Connect your agent</a>
                 </div>
             </header>
-            <nav class="td-local-nav" aria-label="Trader sections"><a href="#positioning">Positioning</a><a href="#leaderboard">Leaderboard</a><a href="#market-comparison">Seller strategy mix</a></nav>
+            <nav class="td-local-nav" aria-label="Trader sections"><a href="#positioning">Positioning</a><a href="#leaderboard">Leaderboard</a><a href="#market-comparison">Seller activity</a></nav>
             <div class="td-controls">
                 <div class="td-filter"><span id="td-window-label">Activity window</span><div class="tabs" role="group" aria-labelledby="td-window-label" id="td-window">
                     <button type="button" class="tab-button active" data-days="30">30d</button><button type="button" class="tab-button" data-days="90">90d</button><button type="button" class="tab-button" data-days="365">1y</button><button type="button" class="tab-button" data-days="0">All</button>

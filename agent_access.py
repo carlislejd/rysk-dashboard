@@ -25,6 +25,8 @@ TRADER_ID = parameter("trader_id", "Trader ID from the leaderboard",
                       {"type": "string", "pattern": "^[0-9a-f]{64}$"}, location="path", required=True)
 SYMBOL = parameter("symbol", "Asset symbol", {"type": "string"})
 STRATEGY = parameter("strategy", "Strategy", {"type": "string", "enum": ["cc", "csp"]})
+COMPARISON_ASSET = parameter("asset", "Underlying", {"type": "string", "enum": ["BTC", "ETH"]}, example="BTC")
+RYSK_NETWORK = {**CHAIN, "description": "Network for Rysk executions. Deribit data is exchange-wide."}
 DATE = parameter("expiry_date", "Expiry date (UTC)", {"type": "string", "format": "date"})
 PAGE = parameter("page", "Page", {"type": "integer", "minimum": 1, "maximum": 1000000})
 
@@ -60,14 +62,19 @@ REQUESTS = (
     operation("alias", "Trader intelligence", "Profile by legacy trader ID", "/api/analytics/traders/{trader_id}",
               "Summarize this trader’s recorded activity, largest positions and settlement outcomes across the selected window.",
               (TRADER_ID, DAYS, CHAIN, SYMBOL, page_limit(100), PAGE, *DATE_RANGE)),
-    operation("comparison", "Trader intelligence", "Rysk seller strategies", "/api/traders/market-comparison",
+    operation("seller_activity", "Trader intelligence", "Daily option sales", "/api/traders/seller-activity",
+              "For the completed UTC day, compare what Rysk users wrote with outright option trades initiated by sellers on Deribit. "
+              "Give the date, network, units of calls and puts sold, and each venue’s percentage split. Check each source’s status separately. "
+              "Deribit reports taker direction. Sellers can open shorts or close longs, market makers can take liquidity, and passive sellers are outside this measure.",
+              (COMPARISON_ASSET, RYSK_NETWORK)),
+    operation("comparison", "Trader intelligence", "Rysk open seller book", "/api/traders/market-comparison",
               "How has Rysk’s mix of covered calls and cash-secured puts changed since a week ago? "
               "Use the same asset and network at both dates. Report open option quantities in BTC or ETH and changes in share in percentage points. "
               "Report a change only when rysk.week_ago.baseline_available is true and both dates have defined shares. "
               "Use Deribit only for context on outstanding calls and puts. Every open contract has a buyer and a seller. "
               "The public book cannot identify covered writers or establish directional sentiment. Give the observation time for each figure.",
-              (parameter("asset", "Underlying", {"type": "string", "enum": ["BTC", "ETH"]}, example="BTC"),
-               {**CHAIN, "description": "Rysk network for both dates. Deribit covers the exchange-wide coin-settled option book."})),
+              (COMPARISON_ASSET, RYSK_NETWORK,
+               parameter("view", "Data to return", {"type": "string", "enum": ["rysk", "all"]}, example="rysk"))),
     operation("protocol", "Protocol activity", "Protocol overview", "/api/global/protocol-overview",
               "Summarize traded notional, gross premium and the largest assets. Report the window and whether a prior-period comparison is available.",
               (parameter("days", "Activity window in days", {"type": "integer", "enum": [7, 30, 90]}, example=30), CHAIN)),

@@ -276,7 +276,18 @@ serves verified history, position mix and peer comparisons. The ranking
 addresses come from verified short-owner proofs. Trade contract addresses
 and transaction senders serve different roles.
 
-The **Seller strategy mix** section uses `GET /api/traders/market-comparison?asset=BTC`.
+**Option seller activity** uses `GET /api/traders/seller-activity?asset=BTC`.
+For the previous complete UTC day it compares new options written by Rysk users
+and seller-initiated outright trades in Deribit's coin-settled options. It accepts
+BTC or ETH and an optional Rysk network. Each venue's split uses the underlying
+coin quantity sold. Deribit's public taker direction identifies an initiating
+seller who could be opening a short or closing a long. It gives no account
+classification or collateral details. Passive sales, combo legs and block trades
+are outside this measure. Each source reports its own status. Incomplete sources
+return null totals, while an observed empty day has zero volume and undefined
+shares. [Deribit public trades](https://docs.deribit.com/api-reference/market-data/public-get_last_trades_by_currency_and_time)
+
+The **Rysk open book** tab uses `GET /api/traders/market-comparison?asset=BTC&view=rysk`.
 It also accepts ETH and an optional Rysk `chain_id`. Compare `rysk` with
 `rysk.week_ago` to see how the mix of open covered calls and cash-secured
 puts changed for the same asset and network. Both dates use underlying option
@@ -286,7 +297,7 @@ quantity for that date. A percentage-point change requires a recorded baseline
 and defined shares at both dates. Check `rysk.is_stale` and `rysk.evaluated_at`
 for the observation time.
 
-Deribit supplies broader market context through outstanding coin-settled BTC
+Omitting `view` on the market-comparison endpoint also returns outstanding coin-settled BTC
 or ETH options across expiries. Each contract counts once and has both a long
 and a short. Its open interest gives no breakdown by seller collateral or
 hedges, so it cannot establish covered-writing activity or directional sentiment.

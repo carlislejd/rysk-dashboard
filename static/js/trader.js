@@ -114,7 +114,7 @@ function syncTraderUrl() {
   const agentUrl = "/docs?" + agent + "#connect-agent";
   document.querySelectorAll("#profile-agent-link, .sidebar-agent").forEach(link => { link.href = agentUrl; });
   board.set("lens", profileLens);
-  for (const key of ["sort", "q", "rank_page", "board_asset", "group", "market_asset"]) {
+  for (const key of ["sort", "q", "rank_page", "board_asset", "group", "market_asset", "market_view"]) {
     if (!traderParams.get(key)) continue;
     const boardKey = {rank_page: "page", board_asset: "asset"}[key] || key;
     board.set(boardKey, traderParams.get(key));

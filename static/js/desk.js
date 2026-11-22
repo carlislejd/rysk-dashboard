@@ -30,7 +30,7 @@
         ['Traders', '/traders', 'Verified seller positioning, rankings and participation', 'traders'],
         ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
         ['Position changes', '/traders?lens=change&change_days=7#positioning', 'Track 7-day or 30-day exposure changes and inspect the wallets behind each asset', 'traders'],
-        ['Seller strategy mix', '/traders#market-comparison', 'Compare Rysk covered calls and cash-secured puts over one week, with Deribit open interest for context', 'traders'],
+        ['Option seller activity', '/traders#market-comparison', 'See what Rysk users wrote and which option sales traders initiated on Deribit', 'traders'],
         ['Connect your agent', '/docs#connect-agent', 'Get an agent prompt, request code and a live API check', 'code'],
         ['Research', '/analytics', 'Executed flow, pricing benchmarks, and volatility', 'research'],
         ['API reference', '/docs', 'Endpoints, CLI, and JSON previews', 'code'],

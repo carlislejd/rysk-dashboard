@@ -46,10 +46,14 @@
         if (state.chain !== 'all') scope.set('chain_id', state.chain);
         return scope;
     }
+    function keepSellerActivityView(query) {
+        const current = new URLSearchParams(location.search);
+        if (current.get('market_asset') === 'ETH') query.set('market_asset', 'ETH');
+        if (current.get('market_view') === 'book') query.set('market_view', 'book');
+    }
     function syncView() {
         const query = scopeParams();
-        const market = new URLSearchParams(location.search).get('market_asset');
-        if (market === 'ETH') query.set('market_asset', 'ETH');
+        keepSellerActivityView(query);
         if (state.sort !== 'notional') query.set('sort', state.sort);
         query.set('lens', state.lens);
         if (state.lens === 'change') {
@@ -298,7 +302,7 @@
         }
         if (state.asset) params.set('board_asset', state.asset);
         if (state.segment !== 'activity') params.set('group', state.segment);
-        if (new URLSearchParams(location.search).get('market_asset') === 'ETH') params.set('market_asset', 'ETH');
+        keepSellerActivityView(params);
         const address = explorer
             ? '<a class="td-wallet-value" href="' + text(explorer.href) + '" target="_blank" rel="noopener noreferrer" title="Open address on ' +
               explorer.name + '" aria-label="' + text(row.wallet) + ' on ' + explorer.name + '">' + text(row.wallet) + '</a>'

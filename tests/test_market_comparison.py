@@ -155,3 +155,36 @@ class TestMarketComparison(unittest.TestCase):
         missing = {"instrument_name": "BTC-20DEC26-90000-P", "open_interest": None, "creation_timestamp": 1000000}
         with self.assertRaises(ValueError):
             market._deribit_snapshot("BTC", {"result": [missing]}, 1000)
+
+    def test_seller_activity_matches_the_previous_utc_day_for_both_sources(self):
+        app = Flask(__name__)
+        app.register_blueprint(market.market_comparison)
+        client = app.test_client()
+        start, end = 1795219200, 1795305600
+        conn = self.trade_db([
+            ("UETH", 1, 3, end + 1, None, start, 999),
+            ("WETH", 0, 2, end + 1, None, end - 1, 1),
+            ("UETH", 0, 9, end + 1, None, end, 999),
+        ])
+        conn.execute("ALTER TABLE trades ADD COLUMN is_buy DEFAULT 1")
+        conn.execute("INSERT INTO sync_meta VALUES ('last_sync_ts', ?)", (str(end),))
+        conn.commit()
+        with patch.object(market, "get_db", return_value=conn), patch.object(market.time, "time", return_value=end + 123), \
+                patch.object(market, "deribit_seller_flow", return_value={"status": "unavailable"}) as exchange:
+            self.assertEqual(client.get("/api/traders/seller-activity?asset=SOL").status_code, 400)
+            self.assertEqual(client.get("/api/traders/seller-activity?chain=invalid").status_code, 400)
+            data = client.get("/api/traders/seller-activity?asset=eth&chain_id=hyperevm").get_json()
+        exchange.assert_called_once_with("ETH", start, end)
+        self.assertEqual((data["start_at"], data["end_at"], data["chain_id"]), (start, end, 999))
+        self.assertEqual((data["rysk"]["status"], data["rysk"]["put_units"], data["rysk"]["call_units"]), ("ready", 3, 0))
+        self.assertEqual(data["deribit"]["status"], "unavailable")
+
+    def test_rysk_only_open_book_does_not_fetch_exchange_interest(self):
+        app = Flask(__name__)
+        app.register_blueprint(market.market_comparison)
+        with patch.object(market, "get_db", return_value=self.trade_db([])), patch.object(market, "deribit_mix") as exchange:
+            response = app.test_client().get("/api/traders/market-comparison?asset=BTC&view=rysk")
+        exchange.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("week_ago", response.json["rysk"])
+        self.assertNotIn("deribit", response.json)

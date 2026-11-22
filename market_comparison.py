@@ -1,4 +1,4 @@
-"""Compare Rysk's written strategies over time and provide Deribit contract context."""
+"""Seller executions and the recorded Rysk open book."""
 
 import math
 import threading
@@ -8,16 +8,17 @@ from contextlib import closing
 import requests
 from flask import Blueprint, current_app, jsonify, request
 
+from analytics_services import SECONDS_PER_DAY
 from chain_metadata import parse_chain_filter, require_supported_network
 from db import get_db
+from deribit_seller_flow import deribit_seller_flow
 from observability import collection_status
 from protocol_services import FRESHNESS_SECONDS
+from seller_activity import RYSK_SYMBOLS, rysk_seller_flow
 
 
 market_comparison = Blueprint("market_comparison", __name__)
 DERIBIT_URL = "https://www.deribit.com/api/v2/public/get_book_summary_by_currency"
-# Coin-equivalent wrappers only. A liquid-staking token needs an exchange rate.
-RYSK_SYMBOLS = {"BTC": ("BTC", "UBTC", "WBTC"), "ETH": ("ETH", "UETH", "WETH")}
 CACHE_SECONDS = 300
 MAX_STALE_SECONDS = 86400
 OI_DELAY_SECONDS = 8 * 3600
@@ -155,16 +156,45 @@ def rysk_mix(conn, asset, chain_id, now):
     }
 
 
-@market_comparison.get("/api/traders/market-comparison")
-def compare_markets():
+def _market_scope():
     asset = request.args.get("asset", "BTC").upper()
     if asset not in RYSK_SYMBOLS:
-        return jsonify(success=False, error="asset must be BTC or ETH"), 400
+        raise ValueError("asset must be BTC or ETH")
+    chain_id = parse_chain_filter(request.args.get("chain_id", request.args.get("chain")))
+    require_supported_network(chain_id)
+    return asset, chain_id
+
+
+@market_comparison.get("/api/traders/seller-activity")
+def seller_activity():
     try:
-        chain_id = parse_chain_filter(request.args.get("chain_id", request.args.get("chain")))
-        require_supported_network(chain_id)
+        asset, chain_id = _market_scope()
     except ValueError as exc:
         return jsonify(success=False, error=str(exc)), 400
+
+    now = int(time.time())
+    end = now - now % SECONDS_PER_DAY
+    start = end - SECONDS_PER_DAY
+    try:
+        with closing(get_db()) as conn:
+            conn.execute("BEGIN")
+            rysk = rysk_seller_flow(conn, asset, chain_id, start, end, now=now)
+    except Exception:
+        current_app.logger.exception("Recorded seller executions unavailable")
+        rysk = {"status": "unavailable", **_mix(None, None), "trade_count": None}
+    return jsonify(success=True, asset=asset, unit=asset, chain_id=chain_id,
+                   start_at=start, end_at=end, rysk=rysk, deribit=deribit_seller_flow(asset, start, end))
+
+
+@market_comparison.get("/api/traders/market-comparison")
+def compare_markets():
+    try:
+        asset, chain_id = _market_scope()
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
+    view = request.args.get("view", "all")
+    if view not in {"all", "rysk"}:
+        return jsonify(success=False, error="view must be all or rysk"), 400
     try:
         with closing(get_db()) as conn:
             # The collector may import a batch while the two cuts are being read.
@@ -173,5 +203,8 @@ def compare_markets():
     except Exception:
         current_app.logger.exception("Rysk market comparison unavailable")
         return jsonify(success=False, error="Recorded market data unavailable"), 503
-    return jsonify(success=True, asset=asset, chain_id=chain_id, unit=asset,
-                   rysk=rysk, deribit=deribit_mix(asset), methodology=METHODOLOGY)
+    result = dict(success=True, asset=asset, chain_id=chain_id, unit=asset, rysk=rysk,
+                  methodology=METHODOLOGY)
+    if view == "all":
+        result["deribit"] = deribit_mix(asset)
+    return jsonify(result)
