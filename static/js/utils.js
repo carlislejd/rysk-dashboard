@@ -174,6 +174,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Reveal a selection inside a horizontal rail without moving its page or drawer.
+function revealRailTab(rail, tab) {
+    if (!tab || rail.scrollWidth <= rail.clientWidth) return;
+    const frame = rail.getBoundingClientRect();
+    const item = tab.getBoundingClientRect();
+    if (item.left >= frame.left && item.right <= frame.right) return;
+    rail.scrollBy({left: (item.left + item.right - frame.left - frame.right) / 2});
+}
+
 function smartDecimals(value) {
     if (value === null || value === undefined || value === 0) return 2;
     const abs = Math.abs(value);

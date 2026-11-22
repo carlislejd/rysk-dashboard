@@ -120,7 +120,36 @@ function syncTraderUrl() {
     board.set(boardKey, traderParams.get(key));
     p.set(key, traderParams.get(key));
   }
-  document.getElementById("trader-back").href = "/traders?" + board + "#leaderboard";
+  const fromChanges = traderParams.get("board_lens") === "change";
+  if (fromChanges) {
+    const originalDays = traderParams.get("board_days") || traderParams.get("days") || "30";
+    const originalChain = traderParams.get("board_chain") || traderParams.get("chain_id") || "all";
+    const boardDays = ["0", "30", "90", "365"].includes(originalDays) ? originalDays : "30";
+    const boardChain = ["1", "999", "ethereum", "hyperevm"].includes(originalChain) ? originalChain : "all";
+    board.set("days", boardDays);
+    if (boardChain === "all") board.delete("chain_id");
+    else board.set("chain_id", boardChain);
+    p.set("board_days", boardDays);
+    p.set("board_chain", boardChain);
+    board.set("lens", "change");
+    p.set("board_lens", "change");
+    const lookback = traderParams.get("change_days") === "30" ? "30" : "7";
+    board.set("change_days", lookback);
+    p.set("change_days", lookback);
+    const page = traderParams.get("change_page");
+    if (/^[1-9]\d{0,5}$/.test(page || "")) {
+      board.set("change_page", page);
+      p.set("change_page", page);
+      const cutoff = normaliseTimestamp(traderParams.get("change_as_of"));
+      if (cutoff) {
+        board.set("change_as_of", cutoff);
+        p.set("change_as_of", cutoff);
+      }
+    }
+  }
+  const back = document.getElementById("trader-back");
+  back.href = "/traders?" + board + (fromChanges ? "#positioning" : "#leaderboard");
+  back.textContent = fromChanges ? "Position changes" : "Trader leaderboard";
   window.history.replaceState({}, "", window.location.pathname + "?" + p + window.location.hash);
 }
 function setTraderFilters() {

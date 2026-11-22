@@ -11,10 +11,10 @@
                 <a href="{{ href }}" class="side-nav-item {{ 'active' if active_page == key }}" {% if active_page == key %}aria-current="page"{% endif %}><span data-icon="{{ icon }}" aria-hidden="true"></span>{{ label }}{% if active_page == key %}<span class="nav-active-dot"></span>{% endif %}</a>
                 {% endfor %}
             </nav>
-            {% if jumps %}<div class="side-nav-group page-jump-list">
+            {% if jumps %}<nav class="side-nav-group page-jump-list" aria-label="On this page">
                 <div class="side-nav-label">On this page</div>
                 {% for href, label in jumps %}<a href="#{{ href }}" class="side-nav-item compact">{{ label }}</a>{% endfor %}
-            </div>
+            </nav>
             {% endif %}<div class="sidebar-bottom">
                 <a class="sidebar-agent" href="/docs#connect-agent"><span data-icon="code" aria-hidden="true"></span>Connect your agent</a>
                 <a class="side-nav-cta" href="https://app.rysk.finance/join?code=carlisle" target="_blank" rel="noopener noreferrer">Open Rysk</a>

@@ -30,6 +30,11 @@ class TestAgentAccess(unittest.TestCase):
                 self.assertTrue(router.match(concrete_path, method='GET'))
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn('/api/traders/{wallet}', schema['paths'])
+        changes = schema['paths']['/api/traders/positioning-changes']['get']
+        params = {p['name']: p for p in changes['parameters']}
+        self.assertEqual(changes['operationId'], 'positioning_changes')
+        self.assertEqual(params['days']['schema']['enum'], [7, 30])
+        self.assertEqual(params['limit']['schema']['maximum'], 50)
 
     def test_discovery_and_guide_advertise_configured_origin(self):
         with patch.dict(os.environ, {'PUBLIC_BASE_URL': 'https://rysk.example/'}):

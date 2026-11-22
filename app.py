@@ -14,6 +14,7 @@ from cohort_services import (
 )
 from participant_services import get_participant_analytics
 from trader_services import get_trader_history
+from positioning_changes import get_positioning_changes
 from tradeable_assets import get_tradeable_assets
 from analytics_services import get_analytics_overview, get_otm_apr_surface
 from chain_metadata import parse_chain_filter, require_supported_network
@@ -590,6 +591,33 @@ def _integer_arg(key, default, minimum, maximum):
 @app.route('/api/analytics/traders')
 def api_trader_directory():
     return _participant_response(directory=True)
+
+
+@app.route('/api/traders/positioning-changes')
+def api_positioning_changes():
+    try:
+        days = _integer_arg('days', 7, 7, 30)
+        as_of = _integer_arg('as_of', None, 0, 253402300799) if 'as_of' in request.args else None
+        chain_id = require_supported_network(resolve_chain_filter())
+        symbol = request.args.get('symbol', '').strip() or None
+        if symbol and len(symbol) > 80:
+            raise ValueError('symbol must be at most 80 characters')
+        page = _integer_arg('page', 1, 1, 1000000)
+        limit = _integer_arg('limit', 10, 1, 50)
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
+    conn = get_db()
+    try:
+        conn.execute('BEGIN')
+        data = get_positioning_changes(conn, days, chain_id, symbol, page, limit, as_of=as_of)
+        return jsonify(success=True, **data)
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
+    except Exception:
+        app.logger.exception('Positioning changes unavailable')
+        return jsonify(success=False, error='Positioning changes unavailable'), 500
+    finally:
+        conn.close()
 
 
 @app.route('/api/analytics/participants')

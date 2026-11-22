@@ -25,13 +25,16 @@
         days: choice(params.get('days'), Object.keys(windows), '30'),
         chain: choice(network, Object.keys(networks), 'all'),
         sort: choice(params.get('sort'), Object.keys(keys), 'notional'),
-        lens: choice(params.get('lens'), ['activity', 'open'], params.has('days') ? 'activity' : 'open'),
+        lens: choice(params.get('lens'), ['activity', 'open', 'change'], params.has('days') ? 'activity' : 'open'),
+        changeDays: choice(params.get('change_days'), ['7', '30'], '7'),
+        changePage: Math.min(1000000, Math.max(1, Number.parseInt(params.get('change_page'), 10) || 1)),
+        changeAsOf: /^[1-9]\d{0,10}$/.test(params.get('change_as_of') || '') ? Number(params.get('change_as_of')) : null,
         asset: (params.get('asset') || '').slice(0, 80),
         q: (params.get('q') || '').slice(0, 80),
         page: Math.min(1000000, Math.max(1, Number.parseInt(params.get('page'), 10) || 1)),
         segment: choice(params.get('group'), ['activity', 'apr'], 'activity'),
     };
-    let dataset, request, timer;
+    let dataset, request, timer, movementRequest;
 
     const dateUTC = (value) => {
         if (value == null) return '';
@@ -49,18 +52,36 @@
         if (market === 'ETH') query.set('market_asset', 'ETH');
         if (state.sort !== 'notional') query.set('sort', state.sort);
         query.set('lens', state.lens);
+        if (state.lens === 'change') {
+            query.set('change_days', state.changeDays);
+            if (state.changePage > 1) {
+                query.set('change_page', state.changePage);
+                if (state.changeAsOf) query.set('change_as_of', state.changeAsOf);
+            }
+        }
         if (state.asset) query.set('asset', state.asset);
         if (state.q) query.set('q', state.q);
         if (state.page > 1) query.set('page', state.page);
         if (state.segment !== 'activity') query.set('group', state.segment);
         history.replaceState(null, '', location.pathname + '?' + query + location.hash);
         const agent = scopeParams();
-        agent.set('task', 'traders');
-        agent.set('sort', state.sort);
-        agent.set('lens', state.lens);
-        if (state.asset) agent.set('asset', state.asset);
-        if (state.page > 1) agent.set('page', state.page);
-        if (state.q.trim()) agent.set('q', state.q.trim());
+        if (state.lens === 'change') {
+            agent.set('task', 'positioning_changes');
+            agent.set('days', state.changeDays);
+            if (state.asset) agent.set('symbol', state.asset);
+            if (state.changePage > 1) {
+                agent.set('page', state.changePage);
+                if (state.changeAsOf) agent.set('as_of', state.changeAsOf);
+            }
+            agent.set('limit', '5');
+        } else {
+            agent.set('task', 'traders');
+            agent.set('sort', state.sort);
+            agent.set('lens', state.lens);
+            if (state.asset) agent.set('asset', state.asset);
+            if (state.page > 1) agent.set('page', state.page);
+            if (state.q.trim()) agent.set('q', state.q.trim());
+        }
         const agentUrl = '/docs?' + agent + '#connect-agent';
         el('directory-agent-link').href = agentUrl;
         const sidebarAgent = document.querySelector('.sidebar-agent');
@@ -74,8 +95,16 @@
             });
         }
         el('td-search').value = state.q;
+        el('td-window-label').textContent = state.lens === 'change' ? 'Leaderboard window' : 'Activity window';
         el('td-chain').value = state.chain;
         el('td-sort').value = state.sort;
+        el('td-snapshot').hidden = state.lens === 'change';
+        el('td-movement').hidden = state.lens !== 'change';
+        el('move-period').querySelectorAll('button').forEach(button => {
+            const selected = button.dataset.changeDays === state.changeDays;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
     }
     function notifyChain() {
         document.body.dataset.traderChain = state.chain;
@@ -126,6 +155,7 @@
         el('td-book-value').removeAttribute('title');
         el('td-readout').textContent = message;
         el('td-comparison-note').textContent = '';
+        el('td-inspect-change').hidden = true;
         el('td-chart-legend').textContent = '';
         el('td-assets').replaceChildren();
         el('td-focus-asset').replaceChildren(new Option('All assets', ''));
@@ -134,7 +164,7 @@
     }
 
     function renderPosition() {
-        if (!dataset) return;
+        if (!dataset || state.lens === 'change') return;
         const open = state.lens === 'open';
         const position = dataset.positioning || {};
         const scope = position[state.lens];
@@ -162,6 +192,12 @@
             '<span><i class="td-key call"></i>Calls ' + pct(calls) + '</span><span><i class="td-key put"></i>Puts ' + pct(puts) + '</span>';
 
         const asset = selected || assets[0];
+        const inspect = el('td-inspect-change');
+        inspect.hidden = !asset;
+        if (asset) {
+            inspect.dataset.asset = asset.symbol;
+            inspect.textContent = 'Explore ' + asset.symbol + ' position changes →';
+        }
         const activeShare = asset && share(asset.notional, scope.notional);
         const other = position[open ? 'activity' : 'open'];
         const otherAsset = other?.assets.find(row => row.symbol === asset?.symbol);
@@ -242,7 +278,7 @@
             ? shareTable(['Group', 'Notional share', 'Premium share'], groups.map((r) => ['Top ' + r.percentile + '%', pct(r.notional_share_pct), pct(r.premium_share_pct)]))
             : '<p class="td-placeholder">Concentration appears once this selection has 100 verified sellers.</p>';
     }
-    function profileLink(row) {
+    function profileLink(row, contributor = false) {
         // Only the known first-party routes may become profile links.
         if (!/^0x[0-9a-f]{40}$/i.test(row.wallet) || row.profile_url !== '/traders/' + row.wallet) return text(row.alias || 'Trader');
         const [explorer] = walletExplorers(row.wallet, row.chain_ids, state.chain);
@@ -250,7 +286,16 @@
         params.set('sort', state.sort);
         if (state.q) params.set('q', state.q);
         if (state.page > 1) params.set('rank_page', state.page);
-        params.set('lens', state.lens);
+        params.set('lens', state.lens === 'change' ? 'open' : state.lens);
+        if (state.lens === 'change') {
+            params.set('board_lens', 'change');
+            params.set('change_days', state.changeDays);
+            if (state.changePage > 1) {
+                params.set('change_page', state.changePage);
+                if (state.changeAsOf) params.set('change_as_of', state.changeAsOf);
+            }
+            if (contributor && state.asset) params.set('symbol', state.asset);
+        }
         if (state.asset) params.set('board_asset', state.asset);
         if (state.segment !== 'activity') params.set('group', state.segment);
         if (new URLSearchParams(location.search).get('market_asset') === 'ETH') params.set('market_asset', 'ETH');
@@ -261,6 +306,127 @@
         return '<div class="td-wallet-identity">' + address +
             '<div class="td-wallet-actions"><a href="' + text(row.profile_url + '?' + params) + '" aria-label="View trader profile for ' +
             text(row.wallet) + '">View profile</a>' + (explorer ? '<span>' + explorer.name + '</span>' : '') + '</div></div>';
+    }
+    const changeMoney = value => num(value) && value !== 0 ? (value > 0 ? '+' : '−') + money(Math.abs(value)) : money(value);
+    function renderTrend(series, symbol) {
+        const points = series.filter(point => num(point.at) && num(point.notional));
+        if (points.length < 2) {
+            el('move-trend').textContent = 'Too few observations to plot.';
+            return;
+        }
+        const values = points.map(point => point.notional);
+        const high = Math.max(...values), low = Math.min(...values);
+        const first = points[0], last = points[points.length - 1];
+        const x = point => 4 + 472 * (point.at - first.at) / (last.at - first.at || 1);
+        const y = point => high === low ? 51 : 94 - 86 * (point.notional - low) / (high - low);
+        const line = points.map(point => x(point).toFixed(2) + ',' + y(point).toFixed(2)).join(' ');
+        const aria = symbol + ' daily open strike notional ranged from ' + exact.format(low) + ' to ' + exact.format(high) + '.';
+        el('move-trend').innerHTML = '<div class="td-trend-plot" role="img" aria-label="' + text(aria) + '">' +
+            '<div class="td-trend-scale" aria-hidden="true">' + (high === low ? '<span class="td-trend-flat">' + money(high) + '</span>' :
+                '<span>' + money(high) + '</span><span>' + money(low) + '</span>') + '</div>' +
+            '<svg viewBox="0 0 480 102" preserveAspectRatio="none" aria-hidden="true">' +
+            '<path class="td-trend-rule" d="M0 8H480 M0 51H480 M0 94H480"/>' +
+            '<polygon class="td-trend-area" points="4,101 ' + line + ' 476,101"/><polyline class="td-trend-line" points="' + line + '"/></svg></div>' +
+            '<div class="td-trend-dates"><span>' + dateUTC(first.at) + '</span><span>' + dateUTC(last.at) + '</span></div>';
+    }
+
+    function renderDrivers(data, symbol) {
+        const contributors = data.contributors;
+        el('move-drivers-title').textContent = 'Wallets behind the ' + symbol + ' move';
+        const rows = contributors.rows;
+        el('move-wallets').innerHTML = rows.length ?
+            '<table class="td-driver-table"><thead><tr><th scope="col">Verified wallet</th><th scope="col">Opened</th><th scope="col">Expired</th><th scope="col">Net change</th></tr></thead><tbody>' +
+            rows.map(row => '<tr><td>' + profileLink(row, true) + '<small class="td-driver-mobileflow">Opened ' +
+                money(row.opened_notional) + ' · Expired ' + money(row.expired_notional) + '</small></td><td>' + amount(row.opened_notional) + '</td><td>' +
+                amount(row.expired_notional) + '</td><td><strong title="' + text(exact.format(row.start_notional) + ' → ' + exact.format(row.end_notional)) + '">' +
+                changeMoney(row.change_notional) + '</strong><small>' + money(row.start_notional) + ' → ' + money(row.end_notional) + '</small></td></tr>').join('') +
+            '</tbody></table>' : '<p class="td-placeholder">' +
+                (contributors.total ? 'No wallets on this page.' : 'No verified wallet changed its net exposure between these snapshots.') + '</p>';
+        const pagination = el('move-pagination');
+        pagination.hidden = contributors.page <= 1 && !contributors.has_next;
+        el('move-page-status').textContent = 'Page ' + count(contributors.page) + ' · ' + count(contributors.total) + ' wallets with a net change';
+        el('move-prev').disabled = contributors.page <= 1;
+        el('move-next').disabled = !contributors.has_next;
+    }
+
+    function renderMovement(data) {
+        const select = el('move-asset');
+        const options = data.assets.map(row => new Option(row.symbol, row.symbol));
+        const active = data.assets.find(row => row.symbol === data.selected_asset);
+        if (!active) options.unshift(new Option(data.assets.length ? 'Choose an asset' : 'No assets', ''));
+        select.replaceChildren(...options);
+        select.value = active?.symbol || '';
+        select.disabled = !data.assets.length;
+        if (active) state.asset = active.symbol;
+        state.changeAsOf = data.end_at;
+        syncView();
+        const period = dateUTC(data.start_at) + ' – ' + dateUTC(data.end_at) + ' UTC';
+        const status = el('move-status');
+        const coverage = data.coverage;
+        const coverageAt = point => point ? count(point.attributed_trades) + ' of ' + count(point.total_trades) : 'unavailable';
+        const coverageStart = data.baseline_available ? 'Start ' + coverageAt(coverage.start) + '. ' : '';
+        el('move-coverage').textContent = 'Seller verification across all recorded open positions on ' + networks[state.chain] +
+            '. ' + coverageStart + 'End ' + coverageAt(coverage.end) +
+            '. Snapshots attribute each entry to its currently verified original seller through scheduled expiry. Strike notional is quantity × strike price and stays fixed as spot moves.';
+        const messages = [period];
+        if (data.is_stale) messages.push(data.source_through == null ? 'No recorded observations for this network.' :
+            'Historical comparison. Data observed through ' + dateUTC(data.source_through) + ' UTC.');
+        if (!data.baseline_available) messages.push('Recorded history does not cover the starting snapshot.');
+        else if (!active) messages.push(data.assets.length ? 'Choose an available asset to compare its exposure.' : 'No verified open exposure was observed in this period.');
+        status.textContent = messages.join(' ');
+        el('move-content').hidden = !active || !data.baseline_available;
+        if (el('move-content').hidden) return;
+        el('move-metric-label').textContent = active.symbol + ' change in open notional';
+        el('move-delta').textContent = changeMoney(active.change_notional);
+        el('move-delta').title = exact.format(active.change_notional);
+        el('move-values').textContent = money(active.start_notional) + ' at start → ' + money(active.end_notional) + ' at end';
+        el('move-flow').textContent = money(active.opened_notional) + ' opened · ' + money(active.expired_notional) + ' expired';
+        const start = active.start_share_pct, end = active.end_share_pct;
+        const shift = end - start;
+        el('move-share').textContent = num(start) && start === end ? 'Share of the verified book held at ' + pct(start) + '.' :
+            num(start) && num(end) ? 'Share of the verified book moved from ' + pct(start) + ' to ' + pct(end) +
+            ' (' + (Math.abs(shift) < .05 ? 'under 0.1 pp change' : (shift > 0 ? '+' : '−') + Math.abs(shift).toFixed(1) + ' pp') + ').' :
+            'Share comparison needs open notional at both dates.';
+        renderTrend(data.series, active.symbol);
+        const movers = data.assets.filter(row => num(row.change_notional) && row.change_notional !== 0).slice(0, 4);
+        el('move-movers').innerHTML = movers.length ? '<span>Largest moves</span>' + movers.map(row =>
+            '<button class="td-mover-button" type="button" data-mover="' + text(row.symbol) + '" aria-pressed="' + (row.symbol === active.symbol) + '">' +
+            text(row.symbol) + ' <b>' + changeMoney(row.change_notional) + '</b></button>').join('') : '';
+        renderDrivers(data, active.symbol);
+    }
+
+    async function loadMovement({resetAssets = false} = {}) {
+        movementRequest?.abort();
+        const current = new AbortController();
+        movementRequest = current;
+        const movement = el('td-movement');
+        movement.setAttribute('aria-busy', 'true');
+        if (resetAssets) {
+            el('move-asset').replaceChildren(new Option('Loading…', ''));
+            el('move-asset').disabled = true;
+        }
+        el('move-status').textContent = 'Reading the ' + state.changeDays + '-day comparison…';
+        el('move-retry').hidden = true;
+        el('move-coverage').textContent = '';
+        const query = new URLSearchParams({days: state.changeDays, page: state.changePage, limit: '5'});
+        if (state.changeAsOf) query.set('as_of', state.changeAsOf);
+        if (state.chain !== 'all') query.set('chain_id', state.chain);
+        if (state.asset) query.set('symbol', state.asset);
+        try {
+            const result = await fetch('/api/traders/positioning-changes?' + query, {signal: current.signal});
+            if (!result.ok) throw new Error('Unavailable');
+            const data = await result.json();
+            if (current.signal.aborted) return;
+            if (!data.success) throw new Error('Unavailable');
+            renderMovement(data);
+        } catch (error) {
+            if (current.signal.aborted) return;
+            el('move-content').hidden = true;
+            el('move-status').textContent = 'The positioning comparison could not load.';
+            el('move-retry').hidden = false;
+        } finally {
+            if (!current.signal.aborted) movement.removeAttribute('aria-busy');
+        }
     }
     function boardMessage(message) {
         el('td-ranks').innerHTML = '<tr><td colspan="8" class="td-table-message">' + text(message) + '</td></tr>';
@@ -346,29 +512,78 @@
             }
         }
     }
-    function changeScope() {
+    function changeScope(resetAsset = true) {
         state.page = 1;
-        state.asset = '';
+        if (resetAsset) {
+            state.asset = '';
+            state.changePage = 1;
+            state.changeAsOf = null;
+        }
         syncView();
         load(true);
     }
     el('td-window').addEventListener('click', (event) => {
         const days = event.target.closest('[data-days]')?.dataset.days;
-        if (days && days !== state.days) { state.days = days; changeScope(); }
+        if (days && days !== state.days) { state.days = days; changeScope(state.lens !== 'change'); }
     });
     el('td-chain').addEventListener('change', (event) => {
         state.chain = event.target.value;
         changeScope();
+        if (state.lens === 'change') loadMovement({resetAssets: true});
         notifyChain();
     });
+    function setLens(lens, asset = '') {
+        movementRequest?.abort();
+        state.lens = lens;
+        state.asset = asset;
+        state.changePage = 1;
+        state.changeAsOf = null;
+        syncView();
+        if (lens === 'change') loadMovement({resetAssets: true});
+        else renderPosition();
+        if (dataset) renderBoard();
+    }
     el('td-lens').addEventListener('click', (event) => {
         const lens = event.target.closest('[data-lens]')?.dataset.lens;
-        if (!lens || state.lens === lens) return;
-        state.lens = lens;
-        state.asset = '';
-        syncView();
-        renderPosition();
+        if (lens && state.lens !== lens) setLens(lens, lens === 'change' ? state.asset : '');
     });
+    el('td-inspect-change').addEventListener('click', event => {
+        setLens('change', event.currentTarget.dataset.asset);
+        el('td-lens').querySelector('[data-lens="change"]').focus({preventScroll: true});
+    });
+    function selectMovementAsset(asset) {
+        if (!asset || state.asset === asset) return;
+        state.asset = asset;
+        state.changePage = 1;
+        state.changeAsOf = null;
+        syncView();
+        loadMovement();
+    }
+    el('move-asset').addEventListener('change', event => selectMovementAsset(event.target.value));
+    el('move-movers').addEventListener('click', event => {
+        const button = event.target.closest('[data-mover]');
+        if (button) {
+            selectMovementAsset(button.dataset.mover);
+            el('move-asset').focus({preventScroll: true});
+        }
+    });
+    el('move-period').addEventListener('click', event => {
+        const days = event.target.closest('[data-change-days]')?.dataset.changeDays;
+        if (!days || state.changeDays === days) return;
+        state.changeDays = days;
+        state.changePage = 1;
+        state.changeAsOf = null;
+        syncView();
+        loadMovement();
+    });
+    function changeWalletPage(offset) {
+        state.changePage = Math.max(1, state.changePage + offset);
+        syncView();
+        loadMovement();
+    }
+    el('move-prev').addEventListener('click', () => changeWalletPage(-1));
+    el('move-next').addEventListener('click', () => changeWalletPage(1));
+    el('move-retry').addEventListener('click', () => loadMovement());
     el('td-assets').addEventListener('click', (event) => {
         if (event.target.closest('[data-all-history]')) {
             state.lens = 'activity';
@@ -428,4 +643,5 @@
     document.addEventListener('DOMContentLoaded', notifyChain);
     syncView();
     load(true);
+    if (state.lens === 'change') loadMovement({resetAssets: true});
 })();

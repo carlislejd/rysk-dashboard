@@ -13,6 +13,8 @@ Use `leaderboard.rows[].wallet` to fetch `/api/traders/{wallet}?days=0` for a ve
 
 Rank by `sort=notional`, `sort=premium` or `sort=trade_count`. The directory defaults to 365 days and 10 rows per page, with a maximum of 50. Use `q` to search the verified rankings by address or alias. Follow `leaderboard.has_next` to page through matching rows. Inspect `leaderboard.status` before interpreting an empty list. Alias-based clients can still use `/api/analytics/traders/{trader_id}` with an opaque ID.
 
+To find which wallets drove a change in exposure, request `{{ api_base }}/api/traders/positioning-changes?days=7&symbol=WHYPE`. Choose 7 or 30 days and optionally a network. The daily series reconstructs the open book from recorded entry and expiry times using currently verified seller addresses. Newly written options add exposure and expiring options remove it. Compare absolute dollar changes and changes in share separately. For subsequent wallet pages, pass the first response’s `end_at` as `as_of` to keep both comparison dates fixed. Check `baseline_available`, `is_stale` and attribution counts at both dates before interpreting the change.
+
 ## Choose a request
 
 | Topic | GET path | Parameters |

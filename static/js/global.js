@@ -1,6 +1,7 @@
 // Global Dashboard JavaScript — Asset-focused with Inventory & Outcomes
 
 let selectedAsset = null;
+let detailRequest = 0;
 let selectedAssetChain = null;
 let selectedChain = 'all';
 const DETAIL_TRADES_PER_PAGE = 5;
@@ -358,8 +359,6 @@ async function loadAssets() {
 
         loading.style.display = 'none';
         content.style.display = 'block';
-
-        selectedAsset = null;
     } catch (e) {
         if (requestChain !== selectedChain) return;
         loading.textContent = 'Failed to load assets: ' + e.message;
@@ -422,12 +421,12 @@ let strikeLensState = {
     orders: [],
 };
 
-async function showAssetDetail(symbol, { scroll = true, preserveExpiry = false, preferredExpiry = undefined, chainId = undefined } = {}) {
+async function showAssetDetail(symbol, { preserveExpiry = false, preferredExpiry = undefined, chainId = undefined } = {}) {
+    const request = ++detailRequest;
     selectedAsset = symbol;
     selectedAssetChain = chainId !== undefined ? chainId : chainValueToId(selectedChain);
     if (!preserveExpiry) selectedExpiry = null;
     const panel = document.getElementById('asset-detail');
-    const base = shortSymbol(symbol);
 
     document.querySelectorAll('.asset-card').forEach(c => c.classList.remove('selected'));
     const card = Array.from(document.querySelectorAll(`.asset-card[data-asset="${CSS.escape(symbol)}"]`))
@@ -448,7 +447,13 @@ async function showAssetDetail(symbol, { scroll = true, preserveExpiry = false, 
         document.getElementById('asset-settlement-counts').innerHTML = metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
     }
     panel.style.display = 'flex';
+    panel.querySelector('.sidepanel-body').scrollTop = 0;
     requestAnimationFrame(() => {
+        if (request !== detailRequest) return;
+        if (!document.body.classList.contains('sidepanel-open')) {
+            const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+            document.documentElement.style.setProperty('--drawer-scrollbar-width', scrollbar + 'px');
+        }
         panel.classList.add('is-open');
         document.body.classList.add('sidepanel-open');
     });
@@ -456,6 +461,7 @@ async function showAssetDetail(symbol, { scroll = true, preserveExpiry = false, 
     // First fetch unfiltered to get full expiry list for this asset
     const detailResp = await fetch(withChain(`/api/global/asset/${encodeURIComponent(symbol)}`, selectedAssetChain));
     const detail = await detailResp.json();
+    if (request !== detailRequest) return;
 
     if (detail.success) {
         detailExpiries = detail.expiries || [];
@@ -477,6 +483,7 @@ async function showAssetDetail(symbol, { scroll = true, preserveExpiry = false, 
             // Re-fetch summary data filtered by the preserved expiry
             const filteredResp = await fetch(withChain(`/api/global/asset/${encodeURIComponent(symbol)}?expiry=${selectedExpiry}`, selectedAssetChain));
             const filtered = await filteredResp.json();
+            if (request !== detailRequest) return;
             if (filtered.success) {
                 renderDetailSummary(filtered);
                 document.getElementById('detail-expiry-content').style.display = 'none';
@@ -501,11 +508,12 @@ function renderExpiryTabs(symbol) {
 
     // If a specific expiry is active (not "All"), scroll it into view in the carousel
     const activeBtn = tabs.querySelector('.tab-button.active:not([data-detail-expiry="all"])');
-    if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    revealRailTab(tabs, activeBtn);
 
     tabs.onclick = async (ev) => {
         const btn = ev.target.closest('.tab-button');
-        if (!btn) return;
+        if (!btn || symbol !== selectedAsset) return;
+        const request = ++detailRequest;
         tabs.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
 
@@ -516,6 +524,7 @@ function renderExpiryTabs(symbol) {
         const expiryParam = selectedExpiry ? `&expiry=${selectedExpiry}` : '';
         const detailResp = await fetch(withChain(`/api/global/asset/${encodeURIComponent(symbol)}?${selectedExpiry ? 'expiry=' + selectedExpiry : ''}`, selectedAssetChain));
         const detail = await detailResp.json();
+        if (request !== detailRequest) return;
 
         if (detail.success) {
             renderDetailSummary(detail);
@@ -532,6 +541,7 @@ function renderExpiryTabs(symbol) {
 }
 
 async function loadDetailData(symbol, expiry) {
+    const request = detailRequest;
     const sym = encodeURIComponent(symbol);
     const expiryParam = expiry ? `&expiry=${expiry}` : '';
     const [volResp, tradesResp] = await Promise.all([
@@ -539,15 +549,18 @@ async function loadDetailData(symbol, expiry) {
         fetch(withChain(`/api/global/trades?symbol=${sym}&limit=${DETAIL_TRADES_PER_PAGE}&page=1${expiryParam}`, selectedAssetChain)),
     ]);
     const [vol, trades] = await Promise.all([volResp.json(), tradesResp.json()]);
+    if (request !== detailRequest) return;
     if (vol.success) renderDetailVolumeChart(vol);
 
     // Also re-fetch strike chart with expiry filter
     const detailResp = await fetch(withChain(`/api/global/asset/${encodeURIComponent(symbol)}${expiry ? '?expiry=' + expiry : ''}`, selectedAssetChain));
     const detail = await detailResp.json();
+    if (request !== detailRequest) return;
     if (detail.success) renderStrikeChart(detail);
 
     if (trades.success) renderDetailTrades(trades, symbol, expiry);
     setTimeout(() => {
+        if (request !== detailRequest) return;
         document.querySelectorAll('#asset-detail .js-plotly-plot').forEach(el => {
             Plotly.Plots.resize(el);
         });
@@ -1318,7 +1331,11 @@ function initStrikeLens() {
         });
     }
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && modal && modal.style.display === 'flex') closeStrikeLens();
+        if (event.key === 'Escape' && modal?.style.display === 'flex' && !document.querySelector('.command-dialog[open]')) {
+            event.preventDefault();
+            closeStrikeLens();
+            document.getElementById('strike-expand')?.focus({preventScroll: true});
+        }
     });
 }
 
@@ -1421,13 +1438,15 @@ function renderDetailTrades(data, symbol, expiry) {
 }
 
 async function loadDetailTrades(symbol, page, expiry) {
+    const request = detailRequest;
     const expiryParam = expiry ? `&expiry=${expiry}` : '';
     const resp = await fetch(withChain(`/api/global/trades?symbol=${encodeURIComponent(symbol)}&limit=${DETAIL_TRADES_PER_PAGE}&page=${page}${expiryParam}`, selectedAssetChain));
     const data = await resp.json();
-    if (data.success) renderDetailTrades(data, symbol, expiry);
+    if (request === detailRequest && data.success) renderDetailTrades(data, symbol, expiry);
 }
 
 function closeAssetDetail() {
+    ++detailRequest;
     const panel = document.getElementById('asset-detail');
     if (panel) {
         panel.classList.remove('is-open');
@@ -1438,6 +1457,7 @@ function closeAssetDetail() {
         }, 220);
     }
     document.body.classList.remove('sidepanel-open');
+    document.documentElement.style.removeProperty('--drawer-scrollbar-width');
     document.querySelectorAll('.asset-card').forEach(c => c.classList.remove('selected'));
     selectedAsset = null;
     selectedAssetChain = null;
@@ -2248,42 +2268,6 @@ function setChainFilter(chain) {
     loadGlobalDashboard();
 }
 
-// ── Scroll-spy for sticky act-nav ──
-
-function initActNavScrollSpy() {
-    const navLinks = document.querySelectorAll('.act-nav a[data-act]');
-    if (!navLinks.length) return;
-    const targets = Array.from(navLinks)
-        .map(a => document.getElementById(a.dataset.act))
-        .filter(Boolean);
-    if (!targets.length) return;
-
-    const setActive = (id) => {
-        navLinks.forEach(a => a.classList.toggle('active', a.dataset.act === id));
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-        // Pick the entry closest to the top that's currently intersecting
-        const visible = entries
-            .filter(e => e.isIntersecting)
-            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.id);
-    }, { rootMargin: '-80px 0px -60% 0px', threshold: 0 });
-
-    targets.forEach(t => observer.observe(t));
-
-    // Also handle smooth scroll behavior so anchor jumps account for sticky nav
-    navLinks.forEach(a => {
-        a.addEventListener('click', (e) => {
-            const target = document.getElementById(a.dataset.act);
-            if (!target) return;
-            e.preventDefault();
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            history.replaceState(null, '', '#' + a.dataset.act);
-        });
-    });
-}
-
 // ── Init ──
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2360,7 +2344,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-flow-days]').forEach(b => { b.classList.toggle('active', b === button); b.setAttribute('aria-pressed', String(b === button)); });
         loadFlowChart();
     });
-    initActNavScrollSpy();
     initStrikeLens();
 
     document.getElementById('detail-close').addEventListener('click', closeAssetDetail);
@@ -2369,7 +2352,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sidepanelBackdrop.addEventListener('click', closeAssetDetail);
     }
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && document.body.classList.contains('sidepanel-open')) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.command-dialog[open]') && document.body.classList.contains('sidepanel-open')) {
             closeAssetDetail();
         }
     });
@@ -2388,10 +2371,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const step = 240;
 
         document.getElementById(leftId).addEventListener('click', () => {
-            t.scrollBy({ left: -step, behavior: 'smooth' });
+            t.scrollBy({left: -step});
         });
         document.getElementById(rightId).addEventListener('click', () => {
-            t.scrollBy({ left: step, behavior: 'smooth' });
+            t.scrollBy({left: step});
         });
     }
     wireCarousel('asset-grid', 'asset-carousel-left', 'asset-carousel-right');

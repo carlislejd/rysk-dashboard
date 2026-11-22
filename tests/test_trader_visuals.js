@@ -26,4 +26,24 @@ assert.equal(vm.runInContext("walletExplorers('bad-address',[999],'all').length"
 assert.equal(vm.runInContext("mixHeadline({call_notional:5, notional:20},{call_notional:50, notional:100},false)",c),
              'Put share is 25.0 points above the benchmark.');
 assert.equal(vm.runInContext("mixHeadline({notional:0, trade_count:0},{notional:10},true)",c), 'No recorded open positions.');
+
+// A contributor can change profile filters and still return to the same comparison.
+const back = {};
+const location = {
+    pathname: '/traders/' + address, hash: '',
+    search: '?days=90&chain_id=999&board_lens=change&change_days=30&change_page=2&change_as_of=1790000000&board_asset=WHYPE',
+};
+let profileUrl;
+const linked = vm.createContext({
+    URLSearchParams, window: {location, history: {replaceState(_state, _title, url) { profileUrl = url; }}},
+    document: {addEventListener() {}, querySelectorAll: () => [], getElementById: () => back},
+});
+vm.runInContext(fs.readFileSync('static/js/trader.js','utf8'), linked);
+vm.runInContext('traderDays = 365; traderChain = "ethereum"; syncTraderUrl()', linked);
+const boardUrl = new URL(back.href, 'https://rysk.example');
+assert.equal(boardUrl.hash, '#positioning');
+for (const [name, value] of Object.entries({days:'90',chain_id:'999',asset:'WHYPE',lens:'change',change_days:'30',change_page:'2',change_as_of:'1790000000'}))
+    assert.equal(boardUrl.searchParams.get(name), value);
+assert.equal(back.textContent, 'Position changes');
+assert.equal(new URL(profileUrl, 'https://rysk.example').searchParams.get('board_chain'), '999');
 console.log('trader date controls, verified explorer routing and comparable shares: ok');

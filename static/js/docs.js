@@ -42,7 +42,8 @@
         const schema = param.schema;
         const label = document.createElement('label');
         label.className = 'agent-field';
-        label.textContent = param.name === 'days' ? 'Activity window' : param.description;
+        label.textContent = param.name === 'days' && selected.id !== 'positioning_changes'
+            ? 'Activity window' : param.description;
         let input;
         if (schema.enum || param.name === 'days') {
             input = document.createElement('select');
@@ -67,7 +68,7 @@
             if (schema.pattern) input.pattern = schema.pattern;
             if (schema.maxLength != null) input.maxLength = schema.maxLength;
             if (['address', 'wallet'].includes(param.name)) input.placeholder = '0x…';
-            if (param.name === 'symbol') input.placeholder = 'All assets';
+            if (param.name === 'symbol') input.placeholder = selected.id === 'positioning_changes' ? 'Largest mover' : 'All assets';
             if (param.name === 'trader_id') input.placeholder = '64-character trader ID';
         }
         if (param.required || ['symbol', 'from_ts', 'to_ts', 'q'].includes(param.name)) label.classList.add('wide');
@@ -90,7 +91,7 @@
             const chainIds = {ethereum: '1', hyperevm: '999', all: ''};
             const value = param.name === 'chain_id' && Object.hasOwn(chainIds, raw) ? chainIds[raw] : raw;
             const field = makeField(param, value);
-            const secondary = ['page', 'from_ts', 'to_ts', 'strike', 'q'].includes(param.name);
+            const secondary = ['page', 'from_ts', 'to_ts', 'as_of', 'strike', 'q'].includes(param.name);
             (secondary ? more : fragment).append(field);
             if (secondary && supplied) more.open = true;
         });

@@ -248,14 +248,13 @@ async function loadPositions(request = null) {
     const content = document.getElementById('positions-content');
     const error = document.getElementById('positions-error');
     const notConfigured = document.getElementById('positions-not-configured');
-    const previousAsset = selectedAssetSymbol;
     if (portfolioSelectionAccount !== currentAccount) {
         portfolioSelectionAccount = currentAccount;
         portfolioDteSelection = '';
         portfolioExposureSelection = null;
     }
 
-    loading.style.display = 'block';
+    if (content.style.display !== 'block') loading.style.display = 'block';
     if (error) error.style.display = 'none';
 
     try {
@@ -322,13 +321,17 @@ async function loadPositions(request = null) {
             html += '<div id="open-positions-container" class="records-table"></div></details>';
         }
 
+        // Capture the user's selection at response time, including any changes while refreshing.
+        const previousAsset = selectedAssetSymbol;
+        const recordsOpen = content.style.display !== 'none' && document.getElementById('portfolio-open-records')?.open;
         content.innerHTML = html;
         content.style.display = 'block';
 
         positionsAssetSummary = assetSummary;
         openPositionsData = openPositions;
-        openPositionsPage = 1;
         renderOpenPositionsPage();
+        const records = document.getElementById('portfolio-open-records');
+        if (records) records.open = Boolean(recordsOpen);
         setupAssetSummaryHandlers();
 
         // Cache for portfolio health rendering
@@ -339,7 +342,7 @@ async function loadPositions(request = null) {
         });
 
         if (previousAsset && assetSummary.some(a => assetSummaryKey(a) === previousAsset)) {
-            showAssetPositions(previousAsset);
+            showAssetPositions(previousAsset, {reveal: false});
         } else {
             selectedAssetSymbol = null;
             selectedAssetExpiry = '';
@@ -418,13 +421,14 @@ async function loadHistory(request = null) {
             <div id="expired-section" class="records-table"></div>
         `;
 
+        const totalsOpen = content.style.display === 'block' && document.getElementById('deep-dive-inline')?.open;
         content.innerHTML = html;
         content.style.display = 'block';
         renderHistoryOutcomeComposition(expiredPositions);
         setupHistoryExplorer(expiredPositions);
         // Outcome filtering is owned by the composition chart/select so the
         // table and APR scatter always share one selection source.
-        renderDeepDiveInline(history);
+        renderDeepDiveInline(history, totalsOpen);
         return true;
     } catch (err) {
         if (!currentAccountRequest(request)) return false;
@@ -1130,7 +1134,7 @@ function renderHistoryModalContent(history) {
     body.innerHTML = html;
 }
 
-function renderDeepDiveInline(history) {
+function renderDeepDiveInline(history, open = false) {
     const parent = document.getElementById('history-content');
     if (!parent) return;
 
@@ -1141,6 +1145,7 @@ function renderDeepDiveInline(history) {
     const expiredPositions = history.expired_positions || [];
     if (!expiredPositions.length) return;
     const div = document.createElement('details');
+    div.open = Boolean(open);
     div.id = 'deep-dive-inline';
     div.className = 'analysis-records';
     let html = '<summary>Settlement totals by expiry <span>All loaded history</span></summary>';
@@ -1452,7 +1457,7 @@ function renderAccountPnl(historyData, openPositions) {
 
         // Scroll selected month into view
         const activeTab = monthTabsContainer.querySelector('.tab-button.active');
-        if (activeTab) activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        revealRailTab(monthTabsContainer, activeTab);
     } else if (monthTabsContainer) {
         monthTabsContainer.style.display = 'none';
     }
@@ -1614,6 +1619,7 @@ function clearPortfolioView() {
     historyFilters = defaultHistoryFilters(); historyPage = 1;
     _pnlHistoryCache = null; _pnlOpenPositionsCache = []; _pnlSelectedMonth = null;
     positionsAssetSummary = []; openPositionsData = []; selectedAssetSymbol = null; selectedAssetExpiry = '';
+    openPositionsPage = 1;
     portfolioDteSelection = ''; portfolioExposureSelection = null;
     ['positions-content', 'history-content', 'health-content', 'pnl-content'].forEach(id => {
         const element = document.getElementById(id);
@@ -1776,40 +1782,6 @@ function populateAccountHero(positionsData, historyData) {
     } else {
         _setAccountHero('hero-account-next-expiry', '—', openPositions.length ? 'Expiry dates unavailable' : 'No open legs');
     }
-}
-
-// ── Scroll-spy for sticky act-nav (account) ──
-
-function initActNavScrollSpy() {
-    const navLinks = document.querySelectorAll('.act-nav a[data-act]');
-    if (!navLinks.length) return;
-    const targets = Array.from(navLinks)
-        .map(a => document.getElementById(a.dataset.act))
-        .filter(Boolean);
-    if (!targets.length) return;
-
-    const setActive = (id) => {
-        navLinks.forEach(a => a.classList.toggle('active', a.dataset.act === id));
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-        const visible = entries
-            .filter(e => e.isIntersecting)
-            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) setActive(visible[0].target.id);
-    }, { rootMargin: '-80px 0px -60% 0px', threshold: 0 });
-
-    targets.forEach(t => observer.observe(t));
-
-    navLinks.forEach(a => {
-        a.addEventListener('click', (e) => {
-            const target = document.getElementById(a.dataset.act);
-            if (!target) return;
-            e.preventDefault();
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            history.replaceState(null, '', '#' + a.dataset.act);
-        });
-    });
 }
 
 function refreshAllData() {
@@ -2111,7 +2083,7 @@ function setupAssetSummaryHandlers() {
     });
 }
 
-function showAssetPositions(asset) {
+function showAssetPositions(asset, {reveal = true} = {}) {
     if (!asset) return;
     const previousAsset = selectedAssetSymbol;
     selectedAssetSymbol = asset;
@@ -2199,13 +2171,13 @@ function showAssetPositions(asset) {
     // Inline drawer — expands in place under the asset cards, no overlay
     const firstOpen = detail.style.display === 'none';
     detail.style.display = 'block';
-    detail.classList.add('is-open');
+    if (reveal) detail.classList.add('is-open');
     requestAnimationFrame(() => {
         detail.querySelectorAll('.js-plotly-plot').forEach(el => {
             Plotly.Plots.resize(el);
         });
-        if (firstOpen) {
-            detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (firstOpen && reveal && detail.isConnected) {
+            detail.scrollIntoView({block: 'nearest'});
         }
     });
 }
@@ -2620,7 +2592,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initCollapsibleSections();
     initHistoryModal();
     _initPnlControls();
-    initActNavScrollSpy();
 
     const sidepanelBackdrop = document.getElementById('sidepanel-backdrop');
     if (sidepanelBackdrop) {

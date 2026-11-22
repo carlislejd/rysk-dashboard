@@ -133,6 +133,37 @@ async function verifyRequests() {
     assert.equal(vm.runInContext('premiumRuns.length', context), 1, 'combined premium chart must not combine a new open book with old history');
     assert.equal(vm.runInContext('heroRuns.at(-1).history', context), null, 'combined headline is unavailable during a partial refresh');
     assert.equal(node('pnl-data-status').hidden, false);
+
+    // The three-minute refresh may finish after the reader changes or closes the drawer.
+    const book = { success: true, positions: {
+        asset_summary: [{symbol: 'WHYPE', chain_id: 999}, {symbol: 'ETH', chain_id: 1}],
+        open_positions: Array.from({length: 7}, () => ({symbol: 'WHYPE', chain_id: 999})),
+    }};
+    vm.runInContext(`
+        var drawerRestores = [];
+        showAssetPositions = (asset, {reveal}) => drawerRestores.push({asset, reveal});
+        openPositionsPage = 2;
+        selectedAssetSymbol = 'WHYPE|999';
+    `, context);
+    node('portfolio-open-records').open = true;
+    const closedDuringRefresh = call('loadPositions');
+    assert.equal(node('positions-loading').style.display, 'none', 'refresh keeps the existing page in place');
+    call('closePositionsDetailPanel');
+    pending.shift().resolve(response(book));
+    assert.equal(await closedDuringRefresh, true);
+    assert.equal(vm.runInContext('drawerRestores.length', context), 0, 'a closed drawer stays closed');
+    assert.equal(node('portfolio-open-records').open, true);
+    assert.equal(vm.runInContext('openPositionsPage', context), 2);
+
+    vm.runInContext("selectedAssetSymbol = 'WHYPE|999'", context);
+    const changedDuringRefresh = call('loadPositions');
+    vm.runInContext("selectedAssetSymbol = 'ETH|1'", context);
+    node('portfolio-open-records').open = false;
+    pending.shift().resolve(response(book));
+    assert.equal(await changedDuringRefresh, true);
+    assert.equal(vm.runInContext('drawerRestores.at(-1).asset', context), 'ETH|1');
+    assert.equal(vm.runInContext('drawerRestores.at(-1).reveal', context), false, 'restoring the selection must not scroll to it');
+    assert.equal(node('portfolio-open-records').open, false);
     console.log('wallet history, payoff, storage and account isolation: ok');
 }
 verifyRequests().catch(error => { console.error(error); process.exitCode = 1; });

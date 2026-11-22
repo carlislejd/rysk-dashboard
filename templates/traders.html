@@ -38,14 +38,15 @@
             <section id="positioning" class="td-section" aria-labelledby="td-position-heading">
                 <div class="td-heading-row">
                     <h2 id="td-position-heading">Where sellers are positioned</h2>
-                    <div class="tabs" id="td-lens" role="group" aria-label="Positioning measure"><button type="button" class="tab-button active" data-lens="open">Open now</button><button type="button" class="tab-button" data-lens="activity">Executed in window</button></div>
+                    <div class="tabs" id="td-lens" role="group" aria-label="Positioning measure"><button type="button" class="tab-button active" data-lens="open">Open now</button><button type="button" class="tab-button" data-lens="change">Position changes</button><button type="button" class="tab-button" data-lens="activity">Executed in window</button></div>
                 </div>
-                <div class="td-exposure-panel">
+                <div class="td-exposure-panel" id="td-snapshot">
                     <div class="td-exposure-read" aria-live="polite">
                         <span id="td-book-label">Open strike notional</span>
                         <strong id="td-book-value">—</strong>
                         <p id="td-readout">Reading verified exposure…</p>
                         <p id="td-comparison-note"></p>
+                        <button id="td-inspect-change" class="td-change-link" type="button" hidden></button>
                     </div>
                     <figure class="td-mosaic">
                         <figcaption class="td-mosaic-header">
@@ -56,6 +57,40 @@
                         <p class="td-legend" id="td-chart-legend"></p>
                     </figure>
                     <p class="td-evidence" id="td-lens-note" role="status"></p>
+                </div>
+                <div class="td-panel td-movement" id="td-movement" hidden>
+                    <div class="td-movement-toolbar">
+                        <div class="td-filter"><span id="move-period-label">Compare open exposure</span>
+                            <div class="tabs" id="move-period" role="group" aria-labelledby="move-period-label">
+                                <button type="button" class="tab-button active" data-change-days="7" aria-pressed="true">7 days</button><button type="button" class="tab-button" data-change-days="30" aria-pressed="false">30 days</button>
+                            </div>
+                        </div>
+                        <label class="td-filter">Asset <select id="move-asset" class="td-select" disabled><option>Loading…</option></select></label>
+                    </div>
+                    <p class="td-movement-status" id="move-status" role="status"></p>
+                    <button id="move-retry" class="td-button" type="button" hidden>Try again</button>
+                    <div id="move-content" hidden>
+                        <div class="td-movement-lead">
+                            <div class="td-movement-metric" aria-live="polite">
+                                <h3 id="move-metric-label"></h3><strong id="move-delta"></strong>
+                                <p id="move-values"></p><p id="move-flow"></p><p id="move-share"></p>
+                            </div>
+                            <figure class="td-movement-trend">
+                                <figcaption>Open strike notional <span>Daily snapshots · UTC</span></figcaption>
+                                <div id="move-trend"></div>
+                            </figure>
+                        </div>
+                        <div class="td-movers" id="move-movers" aria-label="Assets with the largest net changes"></div>
+                        <div class="td-drivers">
+                            <h3 id="move-drivers-title">Wallet contributions</h3>
+                            <p>Wallets are ranked by the size of their net change in open strike notional.</p>
+                            <div id="move-wallets"></div>
+                            <div class="td-board-footer td-driver-pager" id="move-pagination" hidden>
+                                <span id="move-page-status" role="status"></span><div class="td-pager"><button id="move-prev" type="button" class="td-button">Previous wallets</button><button id="move-next" type="button" class="td-button">Next wallets</button></div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="td-evidence" id="move-coverage"></p>
                 </div>
             </section>
 

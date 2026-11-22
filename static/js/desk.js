@@ -29,6 +29,7 @@
         ['Portfolio', '/account', 'Wallet positions, exposure, premium, and settlement history', 'wallet'],
         ['Traders', '/traders', 'Trader positioning, options market comparison and participation', 'traders'],
         ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
+        ['Position changes', '/traders?lens=change&change_days=7#positioning', 'Track 7-day or 30-day exposure changes and inspect the wallets behind each asset', 'traders'],
         ['Connect your agent', '/docs#connect-agent', 'Get an agent prompt, request code and a live API check', 'code'],
         ['Research', '/analytics', 'Executed flow, pricing benchmarks, and volatility', 'research'],
         ['API reference', '/docs', 'Endpoints, CLI, and JSON previews', 'code'],
@@ -107,6 +108,43 @@
             if (!header.dataset.keyboardReady) { header.dataset.keyboardReady = 'true'; header.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); header.click(); } }); }
         });
     }
+    function initSectionNavigation() {
+        const links = [...document.querySelectorAll('.page-jump-list a, .act-nav a[data-act], .td-local-nav a')];
+        const sections = [...new Set(links.map(link => document.getElementById(link.hash.slice(1))).filter(Boolean))];
+        if (!sections.length) return;
+        let current = '', scheduled = false;
+        function update() {
+            scheduled = false;
+            const line = Math.max(150, window.innerHeight * .22);
+            const visible = sections.filter(section => section.getClientRects().length);
+            if (!visible.length) return;
+            let active = visible[0];
+            for (const section of visible) {
+                if (section.getBoundingClientRect().top <= line) active = section;
+            }
+            if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+                active = visible[visible.length - 1];
+            }
+            if (current === active.id) return;
+            current = active.id;
+            for (const link of links) {
+                const selected = link.hash === '#' + current;
+                if (selected) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+                if (link.dataset.act) link.classList.toggle('active', selected);
+            }
+        }
+        function schedule() {
+            if (!scheduled) {
+                scheduled = true;
+                requestAnimationFrame(update);
+            }
+        }
+        window.addEventListener('scroll', schedule, {passive: true});
+        window.addEventListener('resize', schedule);
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(document.querySelector('main'));
+        update();
+    }
     function initExport() {
         document.querySelectorAll('[data-export-table]').forEach(button => button.addEventListener('click', () => {
             const table = document.getElementById(button.dataset.exportTable);
@@ -130,8 +168,8 @@
         if (current) {
             if (!modalFocus) previousFocus = document.activeElement;
             current.setAttribute('role', 'dialog'); current.setAttribute('aria-modal', 'true');
-            if (!current.contains(document.activeElement)) current.querySelector('button, input, textarea, select, a[href]')?.focus();
-        } else if (modalFocus && previousFocus?.isConnected) previousFocus.focus();
+            if (!current.contains(document.activeElement)) current.querySelector('button, input, textarea, select, a[href]')?.focus({preventScroll:true});
+        } else if (modalFocus && previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
         modalFocus = current;
     }
     document.addEventListener('keydown', e => {
@@ -143,7 +181,7 @@
         else if (!e.shiftKey && (document.activeElement === last || !modalFocus.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
     });
     document.addEventListener('DOMContentLoaded', () => {
-        paintIcons(); initCommand(); initExport(); enhanceContent(); trackModal();
+        paintIcons(); initCommand(); initExport(); initSectionNavigation(); enhanceContent(); trackModal();
         document.querySelectorAll('.carousel-arrow').forEach(button => button.setAttribute('aria-label', button.classList.contains('left') ? 'Scroll to earlier items' : 'Scroll to later items'));
         let scheduled = false;
         new MutationObserver(() => {
