@@ -5,6 +5,7 @@ Flask application for Rysk Options Dashboard.
 from flask import Flask, render_template, jsonify, request
 from agent_access import agent_access, render_agent_docs
 from market_comparison import market_comparison
+from vaults import vaults_bp
 import os
 import math
 import re
@@ -60,6 +61,7 @@ from volatility_services import get_asset_volatility, get_hype_volatility
 app = Flask(__name__)
 app.register_blueprint(agent_access)
 app.register_blueprint(market_comparison)
+app.register_blueprint(vaults_bp)
 
 # Configuration
 ACCOUNT_ADDRESS = os.getenv("ACCOUNT_ADDRESS", "")

@@ -6,6 +6,7 @@
         research: '<path d="M3 20V4m0 16h18M6 15l5-5 4 3 6-8"/><path d="M17 5h4v4"/>',
         code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
         traders: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
+        vaults: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 9v-1m0 8v-1m3-3h1m-8 0H7"/>',
         search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
     };
     function paintIcons(root = document) {
@@ -23,11 +24,15 @@
         'Assigned / returned': 'Assigned calls sell the underlying at strike; assigned puts buy it at strike. Returned positions keep the premium and release collateral. Neither label alone measures total investment profit.',
         'Wallet retention / cohorts': 'Group option-seller wallets by their first observed sale month. A later cell counts wallets trading in that calendar month divided by the original cohort size. This measures repeat activity, not whether option collateral was returned at expiry. Missing attribution makes results provisional.',
         'CC / CSP': 'CC means covered call: sell a call against an underlying asset. CSP means cash-secured put: sell a put backed by cash collateral. Compare their exposure as well as their premium.',
+        'Accumulator Vault': 'An automated Rysk V8 rolling vault that deposits USDC into periodic cash-secured puts at a target strike. Net APR is realized simple annualized yield after the 10% protocol fee on option premium, not compounded or guaranteed.',
+        'Effective Breakeven': 'Target strike minus net option premium earned per underlying unit in the active cycle. If assigned below strike, this is your net acquisition price for the underlying.',
     };
     const destinations = [
         ['Overview', '/', 'Trading pace, current exposure and latest executions', 'overview'],
         ['Portfolio', '/account', 'Wallet positions, exposure, premium, and settlement history', 'wallet'],
         ['Traders', '/traders', 'Verified seller positioning, rankings and participation', 'traders'],
+        ['Vaults', '/vaults', 'Rysk V8 Accumulators: live TVL, cap, cycle APR, payoff simulator and pool ledger', 'vaults'],
+        ['Vault payoff simulator', '/vaults#vault-analytics', 'Model Accumulator expiry outcomes, breakeven entry price, and RFQ counterparty share', 'vaults'],
         ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
         ['Position changes', '/traders?lens=change&change_days=7#positioning', 'Track 7-day or 30-day exposure changes and inspect the wallets behind each asset', 'traders'],
         ['Option seller activity', '/traders#market-comparison', 'See what Rysk users wrote and which option sales traders initiated on Deribit', 'traders'],

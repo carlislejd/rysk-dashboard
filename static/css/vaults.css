@@ -1,0 +1,564 @@
+/* Rysk V8 Vaults & Accumulators tab — aligned with overview.css and desk.css */
+
+.vaults-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 18px;
+}
+
+.vault-selector-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vault-selector-wrap .tabs {
+    margin: 0;
+}
+
+.vault-meta-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.vault-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    font-variant-numeric: tabular-nums;
+}
+
+.vault-pill strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.vault-pill.verified {
+    border-color: rgba(50, 102, 81, 0.35);
+    color: var(--accent);
+}
+
+.vault-subhead {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+
+.vault-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--accent-dim);
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+/* Capacity stacked bar */
+.vault-cap-bar-wrap {
+    margin: 4px 0 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
+}
+
+.vault-cap-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+.vault-cap-track {
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--border);
+}
+
+.vault-cap-seg {
+    height: 100%;
+    transition: width 0.35s ease;
+}
+
+.vault-cap-seg.active {
+    background: var(--accent);
+}
+
+.vault-cap-seg.pending {
+    background: #c89b54;
+}
+
+.vault-cap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-top: 9px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.vault-cap-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.vault-cap-withdraw-note {
+    margin-left: auto;
+    color: var(--text-secondary);
+}
+
+.vault-cycle-card .snapshot-expiry small {
+    text-align: left;
+    grid-column: 1 / -1;
+}
+
+.vault-cap-legend strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.vault-cap-legend .swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    display: inline-block;
+}
+
+.vault-cap-legend .swatch.active { background: var(--accent); }
+.vault-cap-legend .swatch.pending { background: #c89b54; }
+.vault-cap-legend .swatch.withdraw { background: #c0584b; }
+
+#vault-series-chart {
+    min-height: 170px;
+    margin-top: 14px;
+}
+
+/* Right dark-green cycle hero card */
+.cycle-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.cycle-mode-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: rgba(216, 237, 200, 0.16);
+    color: #d8edc8;
+    border: 1px solid rgba(216, 237, 200, 0.3);
+    white-space: nowrap;
+}
+
+.cycle-mode-badge.is-exit {
+    background: rgba(235, 134, 118, 0.22);
+    color: #ffd5cd;
+    border-color: rgba(235, 134, 118, 0.45);
+}
+
+.cycle-mode-badge.is-paused {
+    background: rgba(232, 193, 129, 0.18);
+    color: #f4dfb4;
+    border-color: rgba(232, 193, 129, 0.4);
+}
+
+.cycle-gross-note {
+    font-size: 11px;
+    opacity: 0.9;
+}
+
+.cycle-breakeven-row {
+    margin-top: 12px;
+    padding-top: 12px;
+}
+
+.cycle-links-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin: auto 0 10px;
+    padding-top: 16px;
+}
+
+.cycle-links-row a {
+    color: #d8edc8;
+    font-size: 13px;
+    text-underline-offset: 4px;
+}
+
+/* Three analytics panels */
+.vault-analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 16px 0 22px;
+}
+
+.vault-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+}
+
+.vault-panel h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+}
+
+.vault-panel .card-subtitle {
+    margin: 0 0 14px;
+}
+
+/* Payoff simulator */
+.sim-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+}
+
+.sim-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.sim-input-box {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0 10px;
+    background: var(--bg-page);
+}
+
+.sim-input-box b {
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-right: 4px;
+}
+
+.sim-input-box input {
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: 600 14px var(--font-mono);
+    width: 100%;
+    padding: 8px 0;
+    outline: none;
+}
+
+.sim-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sim-slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+}
+
+.sim-slider-row strong {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    min-width: 64px;
+    text-align: right;
+    color: var(--text-primary);
+}
+
+.sim-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 12px;
+}
+
+.sim-preset-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+}
+
+.sim-preset-btn:hover,
+.sim-preset-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.sim-outcome-box {
+    margin-top: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
+}
+
+.sim-outcome-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+    background: var(--accent-dim);
+    color: var(--accent);
+}
+
+.sim-outcome-badge.assigned {
+    background: rgba(200, 155, 84, 0.2);
+    color: #9b6c1e;
+}
+
+[data-theme="dark"] .sim-outcome-badge.assigned {
+    color: #e8c181;
+}
+
+.sim-outcome-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.sim-outcome-grid span {
+    display: block;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.sim-outcome-grid strong {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.sim-outcome-note {
+    margin: 10px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+/* Execution & RFQ depth */
+.position-pill-box {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
+    margin-bottom: 14px;
+}
+
+.position-pill-box strong {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-primary);
+    margin-bottom: 3px;
+}
+
+.subpanel-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin: 12px 0 8px;
+    font-weight: 600;
+}
+
+.benchmark-box {
+    margin-top: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.benchmark-box strong {
+    color: var(--text-primary);
+}
+
+/* Queue & Economics list */
+.econ-list {
+    margin: 0 0 14px;
+    padding: 0;
+}
+
+.econ-list > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+}
+
+.econ-list dt {
+    color: var(--text-secondary);
+}
+
+.econ-list dd {
+    margin: 0;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.econ-list dd.pos { color: var(--accent); }
+.econ-list dd.neg { color: #c0584b; }
+
+.mode-rules-strip {
+    margin-top: auto;
+    display: grid;
+    gap: 6px;
+    padding-top: 8px;
+}
+
+.mode-rules-strip > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.mode-rules-strip strong {
+    color: var(--text-primary);
+    min-width: 56px;
+}
+
+/* Tables & badges */
+.vault-table-card {
+    margin-bottom: 18px;
+}
+
+.vault-table-card .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.event-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+}
+
+.event-badge.write {
+    background: var(--accent-dim);
+    color: var(--accent);
+}
+
+.event-badge.epoch {
+    background: rgba(91, 134, 152, 0.16);
+    color: #35677c;
+}
+
+[data-theme="dark"] .event-badge.epoch {
+    color: #8cc5dd;
+}
+
+.event-badge.withdraw {
+    background: rgba(192, 88, 75, 0.15);
+    color: #b2483b;
+}
+
+[data-theme="dark"] .event-badge.withdraw {
+    color: #e99a8f;
+}
+
+.status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.status-pill.active_institutional { background: var(--accent-dim); color: var(--accent); }
+.status-pill.historical_institutional { background: rgba(200, 155, 84, 0.16); color: #9b6c1e; }
+.status-pill.unfunded_shell { background: var(--bg-hover); color: var(--text-muted); }
+.status-pill.internal_test { background: rgba(124, 99, 155, 0.14); color: #7c639b; }
+
+[data-theme="dark"] .status-pill.historical_institutional { color: #e8c181; }
+[data-theme="dark"] .status-pill.internal_test { color: #baa9d5; }
+
+.vault-methodology-card {
+    margin-bottom: 24px;
+}
+
+.vault-methodology-card h2 {
+    margin: 0 0 10px;
+    font-size: 16px;
+}
+
+.methodology-bullets {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.methodology-bullets li + li {
+    margin-top: 6px;
+}
+
+@media (max-width: 1080px) {
+    .vault-analytics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .vault-analytics-grid {
+        grid-template-columns: 1fr;
+    }
+}
