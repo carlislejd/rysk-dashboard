@@ -15,10 +15,12 @@ def vaults_page():
 
 @vaults_bp.route("/api/vaults/overview")
 def api_vaults_overview():
-    """Live overview of Rysk Accumulator vaults and transparent V8 pool directory."""
+    """Use scope=accumulators to skip unrelated pool lookups on the vault page."""
     try:
         refresh = request.args.get("refresh", "").lower() in ("1", "true", "yes")
-        payload = build_vaults_overview(force_refresh=refresh)
+        payload = build_vaults_overview(
+            force_refresh=refresh, include_directory=request.args.get("scope") != "accumulators"
+        )
         response = jsonify(success=True, **payload)
         response.headers["Cache-Control"] = "no-store"
         return response

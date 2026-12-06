@@ -135,6 +135,20 @@ class TestAccumulatorAnalytics(unittest.TestCase):
         self.assertEqual(len(res["counterparties"]), 2)
         self.assertAlmostEqual(res["counterparties"][0]["share_pct"], 97.26, places=2)
 
+    def test_prior_fills_never_supply_yield_for_idle_or_unmatched_cycle(self):
+        pool, balances, positions, snapshots, prices, _, benchmark = self._sample_inputs()
+        positions[0]["expiry"] += 14 * 86400
+        for book in ([], positions):
+            with self.subTest(open_positions=len(book)):
+                vault = analyze_accumulator_vault(
+                    pool, balances, book, snapshots, prices, {"available": False},
+                    59.0, benchmark, now_ts=1797600000,
+                )
+                self.assertIsNone(vault["active_cycle"]["cycle_yield_pct"])
+                self.assertIsNone(vault["active_cycle"]["weighted_net_apr"])
+                self.assertIsNone(vault["active_cycle"]["breakeven_price"])
+                self.assertEqual(vault["economics"]["total_option_writes"], 2)
+
     def test_graceful_fallback_without_onchain_or_spot(self):
         pool, balances, positions, snapshots, epoch_prices, _, benchmark = self._sample_inputs()
         res = analyze_accumulator_vault(
@@ -163,7 +177,30 @@ class TestVaultRoutes(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.get_data(as_text=True)
         self.assertIn("Rolling <em>vaults</em>", body)
-        self.assertIn("Payoff &amp; breakeven simulator", body)
+        self.assertIn("Cycle premium yield", body)
+        self.assertIn('id="cap-legend-remaining"', body)
+        self.assertIn('id="vault-ledger"', body)
+        self.assertIn('href="#vault-analytics"', body)
+        for removed in ("simulator", "payoff", "transparency", "vault-directory", "all v8 pools"):
+            self.assertNotIn(removed, body.lower())
+
+    @patch("vault_services._overview_cache", {})
+    @patch("vault_services._http_get_json", return_value=[{"name": "Other pool"}])
+    @patch("vault_services._summarize_other_pool")
+    def test_page_skips_directory_and_caches_scopes_separately(self, summarize, get_json):
+        summarize.return_value = {"name": "Other pool", "status": "unfunded_shell", "snapshot_count": 0}
+        endpoint = "/api/vaults/overview"
+        page = endpoint + "?scope=accumulators"
+        result = self.client.get(page).get_json()
+        self.assertTrue(result["success"])
+        self.assertNotIn("other_pools", result)
+        summarize.assert_not_called()
+        self.assertEqual(self.client.get(endpoint).get_json()["other_pools"], [summarize.return_value])
+        self.assertEqual(self.client.get(page).get_json(), result)
+        self.assertEqual(get_json.call_count, 2)
+        self.client.get(page + "&refresh=1")
+        self.assertEqual(get_json.call_count, 3)
+        summarize.assert_called_once()
 
     @patch("vaults.build_vaults_overview")
     def test_api_vaults_overview_returns_payload(self, mock_build):

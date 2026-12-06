@@ -57,7 +57,7 @@
         const pills = document.getElementById('vault-meta-pills');
         const list = (overviewData && overviewData.accumulators) || [];
         if (!list.length) {
-            tabs.innerHTML = '<button class="tab-button active" type="button">No active accumulators</button>';
+            tabs.textContent = overviewData ? 'No active accumulators' : 'Unavailable';
             pills.innerHTML = '';
             return;
         }
@@ -182,104 +182,22 @@
             <div class="pace-dates">
                 <span>${fmtUtcDate(minT)}</span>
                 <span>${fmtUtcDate(midT)}</span>
-                <span>${fmtUtcDate(maxT)} · Now</span>
+                <span>${fmtUtcDate(maxT)}</span>
             </div>
         `;
 
         if (selectedMetric === 'tvl') {
-            reading.textContent = `Active TVL is ${fmtUsd(v.capital.active_tvl_usdc, 2)} (${fmtPct(v.capital.utilization_pct, 1)} locked backing open puts). Pending deposits of ${fmtUsd(v.capital.pending_deposits_usdc, 2)} enter on the next Friday epoch.`;
+            reading.textContent = `${fmtUsd(v.capital.locked_usdc, 2)} backs open puts and ${fmtUsd(v.capital.idle_usdc, 2)} is idle. Active TVL excludes pending deposits.`;
         } else if (selectedMetric === 'premium') {
-            reading.textContent = `Vault has collected ${fmtUsd(v.economics.cumulative_net_premium_usdc, 2)} net across ${v.economics.total_option_writes} recorded fills (${fmtUsd(v.economics.cumulative_gross_premium_usdc, 2)} gross before the 10% Rysk fee).`;
+            reading.textContent = `Vault has collected ${fmtUsd(v.economics.cumulative_net_premium_usdc, 2)} net across ${v.economics.total_option_writes} recorded fills (${fmtUsd(v.economics.cumulative_gross_premium_usdc, 2)} gross before fees).`;
         } else {
             const epPps = v.state.usd_per_share != null ? fmtUsd(v.state.usd_per_share, 4) : '—';
             const navPps = v.state.implied_nav_per_share != null ? fmtUsd(v.state.implied_nav_per_share, 4) : '—';
             const gain = (v.state.usd_per_share && v.state.implied_nav_per_share)
                 ? fmtPct(((v.state.implied_nav_per_share / v.state.usd_per_share) - 1) * 100, 2, true)
                 : '—';
-            reading.textContent = `Last settled epoch share price: ${epPps}. Implied live NAV/share (Active TVL / total shares): ${navPps} (${gain} accrued premium since last epoch boundary).`;
+            reading.textContent = `Estimated NAV is ${navPps} per share, based on active TVL divided by shares outstanding. Last epoch price was ${epPps} (${gain} change).`;
         }
-    }
-
-    function renderSimulator(v) {
-        const c = v.active_cycle;
-        const strike = c.strike || 55;
-        const spot = c.spot_price || strike * 1.07;
-        const premPerUnit = c.net_premium_per_unit || 0;
-        const periodDays = v.params.period_days || 14;
-
-        document.querySelectorAll('[data-sim-ticker]').forEach(el => { el.textContent = v.underlying; });
-
-        const slider = document.getElementById('sim-price-slider');
-        const depositInput = document.getElementById('sim-deposit');
-        const presetsEl = document.getElementById('sim-presets');
-
-        const minSlider = Math.max(5, Math.floor(strike * 0.55));
-        const maxSlider = Math.ceil(Math.max(spot, strike) * 1.45);
-        slider.min = minSlider;
-        slider.max = maxSlider;
-        slider.value = Math.round(spot * 2) / 2;
-
-        const presetPrices = [
-            Math.round(strike * 0.8),
-            Math.round(strike * 0.9),
-            Math.round(strike),
-            Math.round(spot),
-            Math.round(spot * 1.15),
-        ].filter((val, idx, arr) => arr.indexOf(val) === idx);
-
-        presetsEl.innerHTML = presetPrices.map(px => `
-            <button type="button" class="sim-preset-btn" data-sim-px="${px}">$${px}${px === Math.round(strike) ? ' (Strike)' : ''}</button>
-        `).join('');
-
-        function update() {
-            const dep = Math.max(100, Number(depositInput.value) || 10000);
-            const expPx = Number(slider.value) || spot;
-            document.getElementById('sim-price-display').textContent = fmtUsd(expPx, 2);
-
-            const contracts = strike > 0 ? dep / strike : 0;
-            const netPrem = contracts * premPerUnit;
-            const assigned = expPx < strike;
-
-            let endUsd = dep + netPrem;
-            if (assigned) {
-                endUsd = contracts * expPx + netPrem;
-            }
-            const retPct = ((endUsd / dep) - 1) * 100;
-            const spotUnits = spot > 0 ? dep / spot : 0;
-            const spotEndUsd = spotUnits * expPx;
-            const vsSpotDiff = endUsd - spotEndUsd;
-
-            const badge = document.getElementById('sim-outcome-badge');
-            badge.className = `sim-outcome-badge${assigned ? ' assigned' : ''}`;
-            badge.textContent = assigned
-                ? `Assigned below $${strike} · Vault flips to Exit mode`
-                : `Expires OTM (≥ $${strike}) · Keeps USDC + rolls`;
-
-            document.getElementById('sim-end-usd').textContent = fmtUsd(endUsd, 2);
-            document.getElementById('sim-return-pct').textContent = fmtPct(retPct, 2, true);
-            document.getElementById('sim-premium-usd').textContent = '+' + fmtUsd(netPrem, 2);
-            document.getElementById('sim-vs-spot').textContent = (vsSpotDiff >= 0 ? '+' : '-') + fmtUsd(Math.abs(vsSpotDiff), 2);
-
-            const be = c.breakeven_price ? fmtUsd(c.breakeven_price, 2) : '—';
-            const ann = ((netPrem / dep) * (365 / periodDays) * 100).toFixed(1);
-            document.getElementById('sim-outcome-note').textContent = assigned
-                ? `You acquire ~${contracts.toFixed(2)} ${v.underlying} at an effective cost basis of ${be} (after ${fmtUsd(netPrem, 2)} net premium). Vault stops selling puts so you can withdraw ${v.underlying} + remaining USDC immediately.`
-                : `Put expires worthless. You retain your ${fmtUsd(dep, 0)} USDC plus ${fmtUsd(netPrem, 2)} net premium (${ann}% simple APR on this ${periodDays}d cycle) and auto-roll into the next cycle.`;
-
-            presetsEl.querySelectorAll('.sim-preset-btn').forEach(b => {
-                b.classList.toggle('active', Math.abs(Number(b.dataset.simPx) - expPx) < 0.26);
-            });
-        }
-
-        depositInput.oninput = update;
-        slider.oninput = update;
-        presetsEl.querySelectorAll('.sim-preset-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                slider.value = btn.dataset.simPx;
-                update();
-            });
-        });
-        update();
     }
 
     function renderLedger(v) {
@@ -289,17 +207,18 @@
             body.innerHTML = '<tr><td colspan="7" class="empty-state">No events match this filter yet.</td></tr>';
             return;
         }
+        const eventNames = {
+            OPTION_OPENED: 'Put sold', EPOCH: 'Epoch roll', SETTLE: 'Settlement', INITIATE_WITHDRAW: 'Withdrawal',
+        };
         const badgeClass = act => act === 'OPTION_OPENED' ? 'write' : act === 'EPOCH' ? 'epoch' : act === 'INITIATE_WITHDRAW' ? 'withdraw' : '';
         body.innerHTML = rows.map(ev => {
             let details = '';
             if (ev.action === 'OPTION_OPENED') {
                 details = `Sold ${Number(ev.contracts).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${esc(v.underlying)} $${ev.strike}P (${fmtCompactUsd(ev.notional)} notional)`;
-            } else if (ev.action === 'EPOCH') {
-                details = `Epoch roll · Active TVL ${fmtUsd(ev.tvl_usdc, 2)}`;
-            } else if (ev.action === 'SETTLE') {
-                details = `Option settlement processed · TVL ${fmtUsd(ev.tvl_usdc, 2)}`;
+            } else if (ev.action === 'EPOCH' || ev.action === 'SETTLE') {
+                details = `Active TVL ${fmtUsd(ev.tvl_usdc, 2)}`;
             } else if (ev.action === 'INITIATE_WITHDRAW') {
-                details = `LP queued withdrawal for next Friday epoch`;
+                details = 'Queued for processing';
             } else {
                 details = esc(ev.action);
             }
@@ -308,13 +227,13 @@
                 : '—';
             return `
                 <tr>
-                    <td>${fmtUtcDate(ev.timestamp, true)}</td>
-                    <td>Ep ${ev.epoch}</td>
-                    <td><span class="event-badge ${badgeClass(ev.action)}">${esc(ev.action)}</span></td>
-                    <td>${details}</td>
-                    <td class="num">${ev.net_premium ? fmtUsd(ev.net_premium, 2) : '—'}</td>
-                    <td class="num">${ev.apr ? fmtPct(ev.apr, 2) : '—'}</td>
-                    <td>${txCell}</td>
+                    <td class="ledger-time">${fmtUtcDate(ev.timestamp, true)}</td>
+                    <td class="ledger-epoch">Ep ${ev.epoch}</td>
+                    <td class="ledger-event"><span class="event-badge ${badgeClass(ev.action)}">${esc(eventNames[ev.action] || ev.action)}</span></td>
+                    <td class="ledger-details">${details}</td>
+                    <td class="num ledger-premium">${ev.net_premium != null ? `<span>Net premium </span>${fmtUsd(ev.net_premium, 2)}` : '—'}</td>
+                    <td class="num ledger-apr">${ev.apr != null ? `<span>APR </span>${fmtPct(ev.apr, 2)}` : '—'}</td>
+                    <td class="ledger-tx">${txCell}</td>
                 </tr>
             `;
         }).join('');
@@ -323,89 +242,83 @@
     function renderSelectedVault() {
         renderVaultSelector();
         const v = activeVault();
+        for (const section of document.querySelectorAll('#vault-hero, #vault-analytics, #vault-ledger')) {
+            section.hidden = !v;
+        }
         if (!v) return;
 
         const cap = v.capital;
         const cyc = v.active_cycle;
         const econ = v.economics;
 
-        document.getElementById('vault-contract-meta').textContent = `${v.address.slice(0, 8)}…${v.address.slice(-6)} · ${v.chain_label} PhysicalLiquidityPool`;
         document.getElementById('vault-epoch-badge').textContent = `Epoch ${v.state.epoch}`;
 
-        // Capacity bar
-        const activePct = cap.cap_active_pct != null ? Math.min(100, cap.cap_active_pct) : 0;
-        const pendingPct = (cap.deposit_cap_usdc && cap.pending_deposits_usdc)
-            ? Math.min(100 - activePct, (cap.pending_deposits_usdc / cap.deposit_cap_usdc) * 100)
+        const hasCapacity = cap.deposit_cap_usdc > 0 && cap.pending_deposits_usdc != null;
+        document.querySelector('.vault-cap-track').hidden = !hasCapacity;
+        const committed = hasCapacity ? cap.active_tvl_usdc + cap.pending_deposits_usdc : null;
+        const activePct = Math.min(100, cap.cap_active_pct || 0);
+        const pendingPct = hasCapacity
+            ? Math.min(100 - activePct, cap.pending_deposits_usdc / cap.deposit_cap_usdc * 100)
             : 0;
-        document.getElementById('cap-seg-active').style.width = `${activePct.toFixed(1)}%`;
-        document.getElementById('cap-seg-pending').style.width = `${pendingPct.toFixed(1)}%`;
-        document.getElementById('vault-cap-label-left').textContent = `Committed: ${fmtCompactUsd(cap.active_tvl_usdc + (cap.pending_deposits_usdc || 0))} (${fmtPct(cap.cap_committed_pct, 1)} of cap)`;
-        document.getElementById('vault-cap-label-right').textContent = `Cap: ${cap.deposit_cap_usdc ? fmtCompactUsd(cap.deposit_cap_usdc) : 'Uncapped'}`;
+        document.getElementById('cap-seg-active').style.width = `${activePct}%`;
+        document.getElementById('cap-seg-pending').style.width = `${pendingPct}%`;
+        document.getElementById('vault-cap-label-left').textContent = hasCapacity
+            ? `${fmtPct(cap.cap_committed_pct, 1)} committed` : 'Capacity unavailable';
+        document.getElementById('vault-cap-label-right').textContent = `${fmtCompactUsd(cap.deposit_cap_usdc)} cap`;
         document.getElementById('cap-legend-active').textContent = fmtCompactUsd(cap.active_tvl_usdc);
         document.getElementById('cap-legend-pending').textContent = fmtCompactUsd(cap.pending_deposits_usdc);
-        document.getElementById('cap-legend-withdraw').textContent = cap.pending_withdrawals_usdc != null ? fmtCompactUsd(cap.pending_withdrawals_usdc) : '—';
+        document.getElementById('cap-legend-remaining').textContent = hasCapacity
+            ? fmtCompactUsd(Math.max(0, cap.deposit_cap_usdc - committed)) : '—';
 
         // Left metric switcher values
         document.getElementById('kpi-active-tvl').textContent = fmtCompactUsd(cap.active_tvl_usdc);
         document.getElementById('kpi-active-tvl-sub').textContent = `${fmtPct(cap.utilization_pct, 1)} locked · ${fmtUsd(cap.idle_usdc, 0)} idle`;
         document.getElementById('kpi-cum-premium').textContent = fmtCompactUsd(econ.cumulative_net_premium_usdc);
-        document.getElementById('kpi-cum-premium-sub').textContent = `All epochs · ${econ.total_option_writes} writes · ${fmtCompactUsd(econ.cumulative_protocol_fees_usdc)} fees`;
+        document.getElementById('kpi-cum-premium-sub').textContent = `${econ.total_option_writes} writes · all cycles`;
         document.getElementById('kpi-nav-share').textContent = v.state.implied_nav_per_share != null ? fmtUsd(v.state.implied_nav_per_share, 2) : '—';
-        document.getElementById('kpi-nav-share-sub').textContent = v.state.usd_per_share != null ? `Epoch price ${fmtUsd(v.state.usd_per_share, 2)}` : 'USD / share';
+        document.getElementById('kpi-nav-share-sub').textContent = v.state.usd_per_share != null ? `Prior epoch ${fmtUsd(v.state.usd_per_share, 2)}` : 'USD / share';
 
         renderSeriesChart(v);
 
         // Right dark-green hero card
         const modeBadge = document.getElementById('cycle-mode-badge');
-        modeBadge.textContent = v.state.vault_mode;
-        modeBadge.className = `cycle-mode-badge${v.state.vault_mode_tone === 'exit' ? ' is-exit' : v.state.vault_mode_tone === 'paused' ? ' is-paused' : ''}`;
+        modeBadge.textContent = { normal: 'Selling puts', paused: 'Paused / idle', exit: 'Assigned' }[v.state.vault_mode_tone] || v.state.vault_mode;
+        modeBadge.className = `cycle-mode-badge is-${v.state.vault_mode_tone}`;
 
-        document.getElementById('hero-cycle-apr').textContent = cyc.weighted_net_apr != null ? fmtPct(cyc.weighted_net_apr, 1) : '—';
+        const hasOpenPuts = cyc.open_contracts > 0;
+        const cycleNotional = cyc.fills?.reduce((sum, fill) => sum + fill.notional, 0) ?? cyc.open_notional;
+        document.getElementById('hero-cycle-yield').textContent = fmtPct(cyc.cycle_yield_pct, 2);
         document.getElementById('hero-cycle-sub').textContent = cyc.cycle_yield_pct != null
-            ? `${fmtPct(cyc.cycle_yield_pct, 2)} net cycle yield (${fmtUsd(cyc.net_premium_usdc, 0)} across ${cyc.fill_count} fills)`
-            : 'No active option written this cycle';
-        document.getElementById('hero-cycle-gross').textContent = cyc.weighted_gross_apr != null
-            ? `Gross APR: ${fmtPct(cyc.weighted_gross_apr, 1)} · Protocol fee: ${fmtUsd(cyc.protocol_fee_usdc, 2)} (${fmtPct(v.params.performance_fee_pct, 0)})`
-            : '';
+            ? `${fmtUsd(cyc.net_premium_usdc, 2)} net premium on ${fmtUsd(cycleNotional)} collateral`
+            : hasOpenPuts ? 'Waiting for fill data' : 'No open puts this cycle';
+        document.getElementById('hero-cycle-apr').textContent = cyc.weighted_net_apr != null
+            ? `${fmtPct(cyc.weighted_net_apr)} net APR · ${fmtPct(cyc.weighted_gross_apr)} gross APR` : '';
 
-        document.getElementById('hero-strike-spot').textContent = cyc.strike != null
-            ? `$${cyc.strike}P vs ${cyc.spot_price != null ? fmtUsd(cyc.spot_price, 2) : '—'}`
-            : '—';
-        document.getElementById('hero-cushion-sub').textContent = cyc.otm_cushion_pct != null
-            ? (cyc.in_the_money
-                ? `${Math.abs(cyc.otm_cushion_pct).toFixed(2)}% ITM (below assignment strike)`
-                : `+${cyc.otm_cushion_pct.toFixed(2)}% OTM cushion to assignment`)
-            : 'Spot price unavailable';
-
-        document.getElementById('hero-breakeven').textContent = cyc.breakeven_price != null ? fmtUsd(cyc.breakeven_price, 2) : '—';
-        const beDisc = (cyc.breakeven_price && cyc.spot_price)
-            ? `${(((cyc.breakeven_price / cyc.spot_price) - 1) * 100).toFixed(1)}% vs live spot`
-            : '';
+        document.getElementById('hero-expiry').textContent = fmtUtcDate(cyc.expiry);
         document.getElementById('hero-expiry-sub').textContent = cyc.expiry
-            ? `Expires ${fmtUtcDate(cyc.expiry, true)} (${cyc.dte_days}d DTE)${beDisc ? ' · ' + beDisc : ''}`
-            : 'No open expiry';
-
-        document.getElementById('hero-open-book').textContent = cyc.open_contracts
-            ? `${Number(cyc.open_contracts).toLocaleString('en-US', { maximumFractionDigits: 0 })} ${v.underlying}`
-            : '0 contracts';
-        document.getElementById('hero-open-book-sub').textContent = cyc.open_notional
-            ? `${fmtUsd(cyc.open_notional, 0)} USDC collateral locked · Epoch ${v.state.epoch} (${cyc.fill_count} fills)`
-            : 'Collateral currently unallocated';
+            ? `${fmtUtcDate(cyc.expiry, true).slice(11)} · ${cyc.dte_days > 0 ? Number(cyc.dte_days.toFixed(1)) + ' days left' : 'Awaiting settlement'}` : '';
+        document.getElementById('hero-strike-spot').textContent = hasOpenPuts
+            ? `${fmtUsd(cyc.strike, 2)} / ${fmtUsd(cyc.spot_price, 2)}` : '—';
+        document.getElementById('hero-cushion-sub').textContent = !hasOpenPuts ? ''
+            : cyc.otm_cushion_pct == null ? 'Reference price unavailable'
+            : cyc.otm_cushion_pct === 0 ? 'Reference price equals the strike'
+            : `Strike is ${fmtPct(Math.abs(cyc.otm_cushion_pct), 2)} ${cyc.in_the_money ? 'above' : 'below'} the reference price`;
+        document.getElementById('hero-breakeven').textContent = fmtUsd(cyc.breakeven_price, 2);
+        document.getElementById('hero-breakeven-sub').textContent = cyc.net_premium_per_unit != null
+            ? `Strike less ${fmtUsd(cyc.net_premium_per_unit, 2)} net premium per ${v.underlying}` : '';
+        document.getElementById('hero-open-book').textContent = hasOpenPuts
+            ? `${cyc.open_contracts.toLocaleString('en-US')} ${v.underlying}` : '—';
+        document.getElementById('hero-open-book-sub').textContent = hasOpenPuts
+            ? `${fmtPct(cap.utilization_pct)} of active TVL locked` : '';
 
         document.getElementById('vault-app-link').href = v.app_url;
         document.getElementById('vault-explorer-link').href = v.explorer_url;
 
         // Open position & RFQ counterparties
         const posBox = document.getElementById('vault-open-position-box');
-        if (v.positions && v.positions.length) {
-            const p = v.positions[0];
-            posBox.innerHTML = `
-                <strong>${esc(p.symbol)}</strong>
-                ${Number(p.contracts).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${esc(v.underlying)} puts · ${fmtUsd(p.notional, 0)} USDC collateral locked · expires ${fmtUtcDate(p.expiry, true)}
-            `;
-        } else {
-            posBox.innerHTML = '<strong>No open short option</strong>Vault collateral is currently idle in USDC.';
-        }
+        posBox.textContent = v.positions?.length
+            ? v.positions.map(p => `${p.contracts.toLocaleString('en-US')} ${v.underlying} puts at ${fmtUsd(p.strike, 2)} · ${fmtUtcDate(p.expiry)} expiry`).join(' / ')
+            : 'No open positions.';
 
         const mmEl = document.getElementById('vault-mm-breakdown');
         if (v.counterparties && v.counterparties.length) {
@@ -413,7 +326,7 @@
                 <div class="usage-row">
                     <div><span><code>${esc(mm.short_account)}</code></span><strong>${Number(mm.contracts).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${esc(v.underlying)}</strong></div>
                     <div class="usage-track" aria-hidden="true"><span style="width:${Math.min(100, mm.share_pct)}%"></span></div>
-                    <small>${fmtPct(mm.share_pct, 1)} of cycle · ${fmtCompactUsd(mm.notional)}</small>
+                    <small>${fmtPct(mm.share_pct, 1)} of contracts · ${fmtCompactUsd(mm.notional)}</small>
                 </div>
             `).join('');
         } else {
@@ -424,15 +337,13 @@
         const bm = v.manual_benchmark || {};
         const bmBox = document.getElementById('vault-benchmark-box');
         if (bm.available) {
-            const spreadTxt = bm.spread_vs_manual_pp != null
-                ? ` (${bm.spread_vs_manual_pp >= 0 ? '+' : ''}${bm.spread_vs_manual_pp.toFixed(1)}pp vs manual weighted APR)`
-                : '';
             bmBox.innerHTML = `
-                <strong>Manual ${esc(v.underlying)} CSPs (${bm.window_days}d):</strong> ${fmtPct(bm.weighted_apr, 1)} weighted / ${fmtPct(bm.median_apr, 1)} median across ${bm.trade_count} trades (${fmtCompactUsd(bm.total_notional)} notional, avg ${bm.avg_dte}d tenor).<br>
-                Accumulator cycle net APR: <strong>${fmtPct(cyc.weighted_net_apr, 1)}</strong>${spreadTxt}.
+                <strong>${fmtPct(bm.weighted_apr)} weighted APR</strong> · ${fmtPct(bm.median_apr)} median<br>
+                ${bm.trade_count.toLocaleString('en-US')} ${esc(v.underlying)} puts over ${bm.window_days} days · ${fmtCompactUsd(bm.total_notional)} notional.
+                Strikes and expiries vary.
             `;
         } else {
-            bmBox.innerHTML = `<strong>Manual ${esc(v.underlying)} CSP benchmark:</strong> Waiting for 30d ${esc(v.underlying)} put records in the local trade sync database. Comparison populates automatically when synced.`;
+            bmBox.textContent = `No recent ${v.underlying} put sales available for comparison.`;
         }
 
         // Queue & Fee economics
@@ -449,90 +360,50 @@
             netFlowEl.className = '';
         }
         document.getElementById('econ-cum-fees').textContent = fmtUsd(econ.cumulative_protocol_fees_usdc, 2);
-        document.getElementById('econ-fee-runrate').textContent = econ.illustrative_annual_fee_runrate_usdc != null
-            ? fmtCompactUsd(econ.illustrative_annual_fee_runrate_usdc) + '/yr*'
-            : '—';
-        document.getElementById('econ-apr-floor').textContent = `${fmtPct(v.params.min_apr_floor, 0)} (auto-pauses below)`;
+        document.getElementById('econ-cycle-fees').textContent = cyc.fill_count ? fmtUsd(cyc.protocol_fee_usdc, 2) : '—';
+        document.getElementById('econ-apr-floor').textContent = fmtPct(v.params.min_apr_floor, 0);
 
-        renderSimulator(v);
         renderLedger(v);
     }
 
-    function renderDirectory() {
-        const pools = (overviewData && overviewData.other_pools) || [];
-        document.getElementById('directory-summary-count').textContent = `${pools.length} non-accumulator pools disclosed`;
-        const statusLabels = {
-            active_institutional: 'Active Institutional',
-            historical_institutional: 'Historical',
-            unfunded_shell: 'Unfunded / Shell',
-            internal_test: 'Internal Test',
-        };
-        const body = document.getElementById('vault-directory-body');
-        if (!pools.length) {
-            body.innerHTML = '<tr><td colspan="7" class="empty-state">No additional pools found.</td></tr>';
-            return;
-        }
-        body.innerHTML = pools.map(p => `
-            <tr>
-                <td><strong>${esc(p.name)}</strong></td>
-                <td>${esc(p.chain_label)}</td>
-                <td>${esc(p.type || '—')}</td>
-                <td><span class="status-pill ${esc(p.status)}">${esc(statusLabels[p.status] || p.status)}</span></td>
-                <td class="num">${p.open_positions}</td>
-                <td class="num">${p.snapshot_count}</td>
-                <td><a href="${esc(p.explorer_url)}" target="_blank" rel="noopener noreferrer">${esc(p.address.slice(0, 8))}… ↗</a></td>
-            </tr>
-        `).join('');
-    }
-
-    function renderMethodology() {
-        const list = document.getElementById('vault-methodology-list');
-        const notes = (overviewData && overviewData.methodology && overviewData.methodology.transparency_notes) || [];
-        list.innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('')
-            + '<li>*Illustrative annual fee pace extrapolates the current single cycle fee over 365 days; actual protocol revenue varies with TVL, IV, and whether the vault enters Paused or Exit mode.</li>';
-    }
-
-    function renderStatusBar() {
+    function renderStatusBar(error = false) {
         const bar = document.getElementById('vault-status-bar');
-        const s = overviewData.summary;
-        const ts = fmtUtcDate(overviewData.fetched_at, true);
-        bar.className = `protocol-status${overviewData.stale ? ' is-stale' : ''}`;
+        const ts = overviewData ? fmtUtcDate(overviewData.fetched_at, true) : null;
+        bar.className = `protocol-status${error || overviewData?.stale ? ' is-stale' : ''}`;
         bar.replaceChildren();
         const span = document.createElement('span');
-        span.textContent = `${overviewData.stale ? 'Showing cached snapshot. ' : ''}Observed ${ts} · ${s.accumulator_count} live Accumulator (${fmtCompactUsd(s.active_accumulator_tvl_usdc)} active TVL + ${fmtCompactUsd(s.pending_accumulator_deposits_usdc)} pending) · ${s.other_pool_count} other V8 pools disclosed separately.`;
+        if (error) {
+            span.textContent = ts ? `Refresh failed. Showing data from ${ts}.` : 'Vault data is unavailable.';
+        } else {
+            span.textContent = `${overviewData.stale ? 'Cached snapshot' : 'Updated'} ${ts}`;
+        }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'text-action';
-        btn.textContent = 'Refresh live data';
+        btn.textContent = error ? 'Try again' : 'Refresh data';
         btn.addEventListener('click', () => loadVaults(true));
         bar.append(span, btn);
     }
 
     async function loadVaults(forceRefresh = false) {
         const bar = document.getElementById('vault-status-bar');
-        bar.textContent = 'Querying live HyperEVM state and Rysk V8 pool API…';
+        bar.textContent = 'Loading vault data…';
         try {
-            const resp = await fetch(`/api/vaults/overview${forceRefresh ? '?refresh=1' : ''}`, { cache: 'no-store' });
+            const resp = await fetch(`/api/vaults/overview?scope=accumulators${forceRefresh ? '&refresh=1' : ''}`, { cache: 'no-store' });
             const json = await resp.json();
             if (!resp.ok || !json.success) throw new Error(json.error || 'Failed to load vaults');
+            const previousAddress = activeVault()?.address;
             overviewData = json;
+            selectedVaultIdx = Math.max(0, json.accumulators.findIndex(v => v.address === previousAddress));
             renderStatusBar();
             renderSelectedVault();
-            renderDirectory();
-            renderMethodology();
         } catch (err) {
-            bar.className = 'protocol-status is-stale';
-            bar.textContent = `Vault telemetry unavailable: ${err.message}`;
+            renderStatusBar(true);
+            if (!overviewData) renderSelectedVault();
         }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        if (typeof initTheme === 'function') initTheme();
-        const themeBtn = document.getElementById('theme-toggle');
-        if (themeBtn && typeof toggleTheme === 'function') {
-            themeBtn.addEventListener('click', toggleTheme);
-        }
-
         document.querySelectorAll('#vault-series-kpis button[data-vault-metric]').forEach(btn => {
             btn.addEventListener('click', () => {
                 selectedMetric = btn.dataset.vaultMetric;

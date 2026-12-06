@@ -125,7 +125,7 @@
     gap: 5px;
 }
 
-.vault-cap-withdraw-note {
+.vault-cap-remaining {
     margin-left: auto;
     color: var(--text-secondary);
 }
@@ -149,7 +149,6 @@
 
 .vault-cap-legend .swatch.active { background: var(--accent); }
 .vault-cap-legend .swatch.pending { background: #c89b54; }
-.vault-cap-legend .swatch.withdraw { background: #c0584b; }
 
 #vault-series-chart {
     min-height: 170px;
@@ -188,16 +187,6 @@
     border-color: rgba(232, 193, 129, 0.4);
 }
 
-.cycle-gross-note {
-    font-size: 11px;
-    opacity: 0.9;
-}
-
-.cycle-breakeven-row {
-    margin-top: 12px;
-    padding-top: 12px;
-}
-
 .cycle-links-row {
     display: flex;
     justify-content: space-between;
@@ -213,10 +202,10 @@
     text-underline-offset: 4px;
 }
 
-/* Three analytics panels */
+/* Execution and liquidity */
 .vault-analytics-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
     margin: 16px 0 22px;
 }
@@ -235,165 +224,6 @@
 
 .vault-panel .card-subtitle {
     margin: 0 0 14px;
-}
-
-/* Payoff simulator */
-.sim-controls {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-}
-
-.sim-field {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    font-size: 12px;
-    color: var(--text-secondary);
-}
-
-.sim-input-box {
-    display: flex;
-    align-items: center;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 0 10px;
-    background: var(--bg-page);
-}
-
-.sim-input-box b {
-    color: var(--text-muted);
-    font-weight: 500;
-    margin-right: 4px;
-}
-
-.sim-input-box input {
-    border: 0;
-    background: transparent;
-    color: var(--text-primary);
-    font: 600 14px var(--font-mono);
-    width: 100%;
-    padding: 8px 0;
-    outline: none;
-}
-
-.sim-slider-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.sim-slider-row input[type="range"] {
-    flex: 1;
-    accent-color: var(--accent);
-}
-
-.sim-slider-row strong {
-    font-family: var(--font-mono);
-    font-size: 14px;
-    min-width: 64px;
-    text-align: right;
-    color: var(--text-primary);
-}
-
-.sim-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 10px 0 12px;
-}
-
-.sim-preset-btn {
-    border: 1px solid var(--border);
-    background: transparent;
-    color: var(--text-secondary);
-    border-radius: 5px;
-    padding: 4px 8px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    cursor: pointer;
-}
-
-.sim-preset-btn:hover,
-.sim-preset-btn.active {
-    background: var(--accent-dim);
-    border-color: var(--accent);
-    color: var(--text-primary);
-}
-
-.sim-outcome-box {
-    margin-top: auto;
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
-}
-
-.sim-outcome-badge {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 999px;
-    margin-bottom: 10px;
-    background: var(--accent-dim);
-    color: var(--accent);
-}
-
-.sim-outcome-badge.assigned {
-    background: rgba(200, 155, 84, 0.2);
-    color: #9b6c1e;
-}
-
-[data-theme="dark"] .sim-outcome-badge.assigned {
-    color: #e8c181;
-}
-
-.sim-outcome-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-}
-
-.sim-outcome-grid span {
-    display: block;
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-.sim-outcome-grid strong {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-.sim-outcome-note {
-    margin: 10px 0 0;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
-    font-size: 11px;
-    line-height: 1.45;
-    color: var(--text-secondary);
-}
-
-/* Execution & RFQ depth */
-.position-pill-box {
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
-    margin-bottom: 14px;
-}
-
-.position-pill-box strong {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    color: var(--text-primary);
-    margin-bottom: 3px;
 }
 
 .subpanel-title {
@@ -459,9 +289,8 @@
 
 .mode-rules-strip > div {
     display: flex;
-    justify-content: space-between;
     gap: 10px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
 }
 
@@ -514,51 +343,99 @@
     color: #e99a8f;
 }
 
-.status-pill {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 500;
-}
-
-.status-pill.active_institutional { background: var(--accent-dim); color: var(--accent); }
-.status-pill.historical_institutional { background: rgba(200, 155, 84, 0.16); color: #9b6c1e; }
-.status-pill.unfunded_shell { background: var(--bg-hover); color: var(--text-muted); }
-.status-pill.internal_test { background: rgba(124, 99, 155, 0.14); color: #7c639b; }
-
-[data-theme="dark"] .status-pill.historical_institutional { color: #e8c181; }
-[data-theme="dark"] .status-pill.internal_test { color: #baa9d5; }
-
-.vault-methodology-card {
-    margin-bottom: 24px;
-}
-
-.vault-methodology-card h2 {
-    margin: 0 0 10px;
-    font-size: 16px;
-}
-
-.methodology-bullets {
-    margin: 0;
-    padding-left: 18px;
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    line-height: 1.6;
-}
-
-.methodology-bullets li + li {
-    margin-top: 6px;
-}
-
-@media (max-width: 1080px) {
-    .vault-analytics-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 760px) {
     .vault-analytics-grid {
         grid-template-columns: 1fr;
     }
+}
+
+.vaults-page .snapshot-expiry {
+    margin-top: 12px;
+    padding-top: 10px;
+}
+
+.vault-cycle-card .snapshot-expiry strong {
+    font-size: 18px;
+    text-align: right;
+}
+
+.vaults-page .cycle-head-row {
+    flex-wrap: wrap;
+}
+
+.vaults-page .protocol-open-value #hero-cycle-apr {
+    color: #d8edc8;
+    font-size: 13px;
+}
+
+.vault-analytics-grid, .vault-table-card {
+    scroll-margin-top: 65px;
+}
+
+.vault-table-card .chart-title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vault-table-card .tabs {
+    margin: 0;
+}
+
+.vault-panel .usage-row:first-child {
+    margin-top: 0;
+}
+
+.vault-panel .usage-row small {
+    font-size: 12px;
+}
+
+.econ-list dd {
+    text-align: right;
+}
+
+@media (max-width: 900px) {
+    .vault-cycle-card { grid-row: 1; }
+}
+
+@media (max-width: 540px) {
+    .vault-cap-remaining { margin-left: 0; }
+    .vault-cap-legend { gap: 6px 12px; }
+    .vaults-page .pace-metrics button strong { font-size: clamp(16px, 5vw, 22px); }
+    .vaults-page .pace-metrics button small { display: none; }
+    .vaults-page .pace-metrics button span { font-size: 10px; }
+    .vaults-page .pace-metrics button { justify-content: space-between; }
+}
+
+.vault-table-card .num span { display: none; }
+
+@media (max-width: 900px) {
+    #vault-ledger-table, #vault-ledger-body { display: block; }
+    #vault-ledger-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    #vault-ledger-body tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 5px 6px;
+        align-items: center;
+        padding: 12px 0;
+        border-top: 1px solid var(--border);
+    }
+    #vault-ledger-body td {
+        padding: 0;
+        border: 0;
+        white-space: normal;
+        font-size: 10px;
+    }
+    .ledger-time { color: var(--text-secondary); }
+    .ledger-epoch, .ledger-tx { text-align: right; }
+    .ledger-details, #vault-ledger-body .empty-state { grid-column: 1 / -1; }
+    .ledger-tx { grid-area: 2 / 2; }
+    .vault-table-card .ledger-premium { text-align: left; }
+    .vault-table-card .num span { display: inline; color: var(--text-muted); }
+    .vault-table-card .num:not(:has(span)) { display: none; }
 }

@@ -24,15 +24,15 @@
         'Assigned / returned': 'Assigned calls sell the underlying at strike; assigned puts buy it at strike. Returned positions keep the premium and release collateral. Neither label alone measures total investment profit.',
         'Wallet retention / cohorts': 'Group option-seller wallets by their first observed sale month. A later cell counts wallets trading in that calendar month divided by the original cohort size. This measures repeat activity, not whether option collateral was returned at expiry. Missing attribution makes results provisional.',
         'CC / CSP': 'CC means covered call: sell a call against an underlying asset. CSP means cash-secured put: sell a put backed by cash collateral. Compare their exposure as well as their premium.',
-        'Accumulator Vault': 'An automated Rysk V8 rolling vault that deposits USDC into periodic cash-secured puts at a target strike. Net APR is realized simple annualized yield after the 10% protocol fee on option premium, not compounded or guaranteed.',
+        'Accumulator Vault': 'An Accumulator sells puts backed by USDC. Cycle premium yield is the premium left after fees divided by the collateral committed at the strike. Assignment can result in a loss even when the premium yield is positive.',
         'Effective Breakeven': 'Target strike minus net option premium earned per underlying unit in the active cycle. If assigned below strike, this is your net acquisition price for the underlying.',
     };
     const destinations = [
         ['Overview', '/', 'Trading pace, current exposure and latest executions', 'overview'],
         ['Portfolio', '/account', 'Wallet positions, exposure, premium, and settlement history', 'wallet'],
         ['Traders', '/traders', 'Verified seller positioning, rankings and participation', 'traders'],
-        ['Vaults', '/vaults', 'Rysk V8 Accumulators: live TVL, cap, cycle APR, payoff simulator and pool ledger', 'vaults'],
-        ['Vault payoff simulator', '/vaults#vault-analytics', 'Model Accumulator expiry outcomes, breakeven entry price, and RFQ counterparty share', 'vaults'],
+        ['Vaults', '/vaults', 'Accumulator capacity, cycle yield, net APR and breakeven', 'vaults'],
+        ['Vault cycle ledger', '/vaults#vault-ledger', 'Option writes, settlements, withdrawals and epoch history', 'vaults'],
         ['Trader leaderboard', '/traders#leaderboard', 'Rank verified sellers by notional, premium or executions', 'traders'],
         ['Position changes', '/traders?lens=change&change_days=7#positioning', 'Track 7-day or 30-day exposure changes and inspect the wallets behind each asset', 'traders'],
         ['Option seller activity', '/traders#market-comparison', 'See what Rysk users wrote and which option sales traders initiated on Deribit', 'traders'],

@@ -57,7 +57,7 @@ CHAIN_LABELS = {
 }
 
 _cache_lock = threading.Lock()
-_overview_cache: Dict[str, Any] = {"ts": 0.0, "payload": None}
+_overview_cache: Dict[bool, Dict[str, Any]] = {}
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
@@ -499,14 +499,10 @@ def analyze_accumulator_vault(
     )
     utilization_pct = round((locked_usdc / active_tvl_usdc) * 100.0, 2) if active_tvl_usdc > 0 else 0.0
 
-    # Active cycle fills (most recent epoch that has OPTION_OPENED fills, matching active expiry if present)
+    # A settled or unmatched write must never supply the current cycle's yield.
     active_cycle_fills = [
-        f for f in option_fills
-        if (next_expiry and f.get("expiry") == next_expiry)
+        f for f in option_fills if next_expiry and f["expiry"] == next_expiry
     ]
-    if not active_cycle_fills and option_fills:
-        latest_fill_epoch = max(f["epoch"] for f in option_fills)
-        active_cycle_fills = [f for f in option_fills if f["epoch"] == latest_fill_epoch]
 
     cycle_notional = sum(f["notional"] for f in active_cycle_fills)
     cycle_contracts = sum(f["contracts"] for f in active_cycle_fills)
@@ -532,7 +528,7 @@ def analyze_accumulator_vault(
         else None
     )
 
-    # Distance to strike / moneyness vs live spot
+    # Keep the legacy spot_price field for the Hyperliquid reference midpoint.
     otm_cushion_pct = None
     in_the_money = None
     if spot_price and active_strike:
@@ -715,16 +711,17 @@ def _summarize_other_pool(pool: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def build_vaults_overview(force_refresh: bool = False) -> Dict[str, Any]:
-    """Build full Rysk V8 Vaults & Accumulators overview payload with 60s TTL cache."""
+def build_vaults_overview(force_refresh: bool = False, *, include_directory: bool = True) -> Dict[str, Any]:
+    """Cache the lightweight page and the full API response separately."""
     now = time.time()
     with _cache_lock:
+        cached = _overview_cache.get(include_directory)
         if (
             not force_refresh
-            and _overview_cache["payload"] is not None
-            and (now - _overview_cache["ts"]) < CACHE_TTL_SECONDS
+            and cached is not None
+            and (now - cached["ts"]) < CACHE_TTL_SECONDS
         ):
-            return _overview_cache["payload"]
+            return cached["payload"]
 
     try:
         pools = _http_get_json(f"{PREMIUM_API_BASE}/api/pools")
@@ -732,8 +729,8 @@ def build_vaults_overview(force_refresh: bool = False) -> Dict[str, Any]:
             raise ValueError("Unexpected /api/pools response shape")
     except Exception as exc:
         with _cache_lock:
-            if _overview_cache["payload"] is not None:
-                stale = dict(_overview_cache["payload"])
+            if cached is not None:
+                stale = dict(cached["payload"])
                 stale["stale"] = True
                 stale["warning"] = f"Showing cached snapshot; upstream refresh failed: {exc}"
                 return stale
@@ -773,7 +770,7 @@ def build_vaults_overview(force_refresh: bool = False) -> Dict[str, Any]:
                     now_ts=int(now),
                 )
             )
-        else:
+        elif include_directory:
             other_pools.append(_summarize_other_pool(pool))
 
     # Sort other pools: active first, then historical, then unfunded, then internal
@@ -795,7 +792,7 @@ def build_vaults_overview(force_refresh: bool = False) -> Dict[str, Any]:
         "stale": False,
         "summary": {
             "accumulator_count": len(accumulators),
-            "other_pool_count": len(other_pools),
+            "other_pool_count": len(pools) - len(accumulators),
             "total_pools_discovered": len(pools),
             "active_accumulator_tvl_usdc": round(total_acc_tvl, 2),
             "pending_accumulator_deposits_usdc": round(total_acc_pending, 2),
@@ -803,24 +800,24 @@ def build_vaults_overview(force_refresh: bool = False) -> Dict[str, Any]:
             "cumulative_protocol_fees_usdc": round(total_acc_fees, 2),
         },
         "accumulators": accumulators,
-        "other_pools": other_pools,
         "methodology": {
             "sources": [
                 "Rysk V8 / Premium Pool API (premium.rysk.finance/api/pools, balances, positions, snapshots, epoch-prices)",
                 "HyperEVM JSON-RPC direct eth_call on PhysicalLiquidityPool proxy contract",
-                "Hyperliquid live spot price for moneyness & assignment cushion",
+                "Hyperliquid allMids reference price for distance to strike",
                 "Rysk Intelligence local SQLite execution archive for 30d manual CSP benchmark",
             ],
             "transparency_notes": [
                 "Active TVL equals locked option collateral plus idle pool USDC. Pending next-Friday deposits are reported separately and excluded from Active TVL until processed at the epoch boundary.",
-                "APR figures reflect realized net option premium annualized on locked strike notional (simple APR, not compounded or guaranteed for future cycles). Gross APR includes the 10% protocol fee on premium.",
-                "Non-accumulator shells and internal Rysk test pools are disclosed in a separate directory and excluded from Accumulator headline totals.",
+                "Net APR annualizes option premium after fees on strike collateral. It excludes assignment gains or losses. Gross APR uses premium before fees.",
             ],
         },
     }
 
+    if include_directory:
+        payload["other_pools"] = other_pools
+
     with _cache_lock:
-        _overview_cache["ts"] = now
-        _overview_cache["payload"] = payload
+        _overview_cache[include_directory] = {"ts": now, "payload": payload}
 
     return payload

@@ -426,10 +426,16 @@ html:has(> body.sidepanel-open) {
     .footer-divider { margin: 0 4px; }
     .command-dialog { margin-top: 9vh; }
 }
-@media (max-width:480px) {
-    .side-nav > nav.side-nav-group:not(.page-jump-list) { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; overflow:visible; }
+@media (max-width:640px) {
+    .side-nav > nav.side-nav-group:not(.page-jump-list) {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(max-content, 1fr);
+        gap: 2px;
+        overflow-x: auto;
+    }
     .side-nav nav .side-nav-item, .side-nav nav .side-nav-item:hover {
-        padding:8px 0 10px; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px;
+        padding:8px 0 10px; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:clamp(9px, 2.8vw, 11px);
     }
 }
 @media(prefers-reduced-motion: reduce) {

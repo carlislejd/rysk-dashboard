@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/vaults.css') }}">
 </head>
 <body data-page="vaults">
-{% set page = 'vaults' %}{% set page_label = 'Vaults' %}{% set jumps = [('vault-hero', 'Accumulator'), ('vault-analytics', 'Execution & Payoff'), ('vault-ledger', 'Cycle Ledger'), ('vault-directory', 'All V8 Pools')] %}
+{% set page = 'vaults' %}{% set page_label = 'Vaults' %}{% set jumps = [('vault-hero', 'Accumulator'), ('vault-analytics', 'Execution & liquidity'), ('vault-ledger', 'Cycle ledger')] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
         <main id="workspace" tabindex="-1" class="container app-main vaults-page">
@@ -18,21 +18,20 @@
                 <div class="page-intro protocol-intro">
                     <div>
                         <h1>Rolling <em>vaults</em></h1>
-                        <p class="page-description">Live on-chain capital, realized cycle yields, assignment cushions, and transparent pool economics for Rysk V8 Accumulators.</p>
+                        <p class="page-description">Rysk Accumulators sell puts backed by USDC. If the price is below the strike at expiry, the vault buys it at the strike.</p>
                     </div>
                 </div>
             </header>
 
             <nav class="act-nav overview-jumps" id="act-nav" aria-label="Vaults sections">
-                <a href="#vault-hero" data-act="vault-hero" class="active">Accumulator</a>
-                <a href="#vault-analytics" data-act="vault-analytics">Execution &amp; Payoff</a>
-                <a href="#vault-ledger" data-act="vault-ledger">Cycle Ledger</a>
-                <a href="#vault-directory" data-act="vault-directory">All V8 Pools</a>
+                {% for href, label in jumps %}
+                <a href="#{{ href }}" data-act="{{ href }}"{% if loop.first %} class="active"{% endif %}>{{ label }}</a>
+                {% endfor %}
             </nav>
 
             <div class="protocol-toolbar vaults-toolbar">
                 <div class="vault-selector-wrap">
-                    <span class="control-label">Accumulator strategy</span>
+                    <span class="control-label">Strategy</span>
                     <div class="tabs" id="vault-selector-tabs" aria-label="Select Accumulator vault">
                         <button class="tab-button active" type="button">Loading…</button>
                     </div>
@@ -45,15 +44,15 @@
                     <div class="pace-heading">
                         <div>
                             <h2 id="vault-capital-title">Capital &amp; capacity</h2>
-                            <span class="vault-subhead" id="vault-contract-meta">Reading live HyperEVM state…</span>
+                            <span class="vault-subhead">Active USDC and pending deposits count toward the cap.</span>
                         </div>
                         <span id="vault-epoch-badge" class="vault-mode-pill">Epoch —</span>
                     </div>
 
                     <div class="vault-cap-bar-wrap" id="vault-cap-bar-wrap">
                         <div class="vault-cap-labels">
-                            <span id="vault-cap-label-left">Active TVL: —</span>
-                            <span id="vault-cap-label-right">Cap: —</span>
+                            <span id="vault-cap-label-left">— committed</span>
+                            <span id="vault-cap-label-right">— cap</span>
                         </div>
                         <div class="vault-cap-track" role="img" aria-label="Vault capital utilization against cap">
                             <span class="vault-cap-seg active" id="cap-seg-active" style="width:0%"></span>
@@ -61,8 +60,8 @@
                         </div>
                         <div class="vault-cap-legend">
                             <span><i class="swatch active"></i>Active TVL <strong id="cap-legend-active">—</strong></span>
-                            <span><i class="swatch pending"></i>Pending Fri deposits <strong id="cap-legend-pending">—</strong></span>
-                            <span class="vault-cap-withdraw-note">Queued Fri withdrawals: <strong id="cap-legend-withdraw">—</strong></span>
+                            <span><i class="swatch pending"></i>Pending deposits <strong id="cap-legend-pending">—</strong></span>
+                            <span class="vault-cap-remaining">Remaining <strong id="cap-legend-remaining">—</strong></span>
                         </div>
                     </div>
 
@@ -73,14 +72,14 @@
                             <small id="kpi-active-tvl-sub">Locked + idle USDC</small>
                         </button>
                         <button type="button" data-vault-metric="premium" aria-pressed="false">
-                            <span>Cum. net premium</span>
+                            <span>Net premium</span>
                             <strong id="kpi-cum-premium">—</strong>
-                            <small id="kpi-cum-premium-sub">After 10% protocol fee</small>
+                            <small id="kpi-cum-premium-sub">All cycles</small>
                         </button>
                         <button type="button" data-vault-metric="pps" aria-pressed="false">
-                            <span>Implied NAV / share</span>
+                            <span>NAV / share</span>
                             <strong id="kpi-nav-share">—</strong>
-                            <small id="kpi-nav-share-sub">Epoch price vs live NAV</small>
+                            <small id="kpi-nav-share-sub">Estimated</small>
                         </button>
                     </div>
 
@@ -91,28 +90,34 @@
                 <section class="card open-snapshot vault-cycle-card" aria-labelledby="vault-cycle-title">
                     <div class="protocol-open-value">
                         <div class="cycle-head-row">
-                            <h2 id="vault-cycle-title">Current cycle net APR <button type="button" class="metric-help" data-glossary="Accumulator Vault" aria-label="What is Accumulator net APR?">?</button></h2>
+                            <h2 id="vault-cycle-title">Cycle premium yield <button type="button" class="metric-help" data-glossary="Accumulator Vault" aria-label="How is cycle premium yield calculated?">?</button></h2>
                             <span id="cycle-mode-badge" class="cycle-mode-badge">—</span>
                         </div>
-                        <strong id="hero-cycle-apr">—</strong>
-                        <span id="hero-cycle-sub">Notional-weighted realized net APR</span>
-                        <span id="hero-cycle-gross" class="cycle-gross-note">Gross APR &amp; fee loading…</span>
+                        <strong id="hero-cycle-yield">—</strong>
+                        <span id="hero-cycle-sub">Loading cycle premium…</span>
+                        <span id="hero-cycle-apr"></span>
                     </div>
 
                     <div class="snapshot-expiry">
-                        <span>Strike vs live spot</span>
+                        <span>Expiry</span>
+                        <strong id="hero-expiry">—</strong>
+                        <small id="hero-expiry-sub"></small>
+                    </div>
+
+                    <div class="snapshot-expiry">
+                        <span>Strike / reference</span>
                         <strong id="hero-strike-spot">—</strong>
                         <small id="hero-cushion-sub">—</small>
                     </div>
 
-                    <div class="snapshot-expiry cycle-breakeven-row">
+                    <div class="snapshot-expiry">
                         <span>Effective breakeven <button type="button" class="metric-help" data-glossary="Effective Breakeven" aria-label="What is effective breakeven?">?</button></span>
                         <strong id="hero-breakeven">—</strong>
-                        <small id="hero-expiry-sub">—</small>
+                        <small id="hero-breakeven-sub"></small>
                     </div>
 
-                    <div class="snapshot-expiry cycle-breakeven-row">
-                        <span>Open short book</span>
+                    <div class="snapshot-expiry">
+                        <span>Open puts</span>
                         <strong id="hero-open-book">—</strong>
                         <small id="hero-open-book-sub">—</small>
                     </div>
@@ -124,89 +129,53 @@
 
                     <details>
                         <summary>Measurement &amp; source</summary>
-                        <p id="cycle-methodology-note">Reads live PhysicalLiquidityPool contract state on HyperEVM plus Rysk V8 pool snapshots and Hyperliquid spot pricing. Net APR is realized simple annualized yield on locked strike notional, not compounded or guaranteed for future cycles.</p>
+                        <p>Cycle yield divides net premium by strike collateral. Net APR annualizes each fill and weights it by notional. Both figures exclude gains or losses from assignment.</p>
+                        <p>Capital comes from the vault contract and Rysk V8 snapshots. The reference price is the latest recorded Hyperliquid midpoint. The settlement price can differ.</p>
                     </details>
                 </section>
             </div>
 
             <div class="protocol-status" id="vault-status-bar" role="status" aria-live="polite">
-                <span>Loading Rysk V8 vault telemetry…</span>
+                <span>Loading vault data…</span>
             </div>
 
-            <section id="vault-analytics" class="vault-analytics-grid" aria-label="Vault execution, simulator and liquidity analytics">
+            <section id="vault-analytics" class="vault-analytics-grid" aria-label="Execution and liquidity">
                 <article class="card vault-panel">
                     <div class="panel-head">
                         <div>
-                            <h2>Payoff &amp; breakeven simulator</h2>
-                            <p class="card-subtitle">Model a single cycle using current recorded fill pricing. Not a guarantee of future yields.</p>
+                            <h2>Open positions</h2>
+                            <p class="card-subtitle" id="vault-open-position-box">Loading open positions…</p>
                         </div>
                     </div>
 
-                    <div class="sim-controls">
-                        <label class="sim-field">
-                            <span>Deposit (USDC)</span>
-                            <div class="sim-input-box"><b>$</b><input id="sim-deposit" type="number" min="100" step="500" value="10000"></div>
-                        </label>
-                        <label class="sim-field">
-                            <span>Expiry <span data-sim-ticker>HYPE</span> price</span>
-                            <div class="sim-slider-row">
-                                <input id="sim-price-slider" type="range" min="30" max="85" step="0.5" value="58">
-                                <strong id="sim-price-display">$58.00</strong>
-                            </div>
-                        </label>
-                    </div>
-                    <div class="sim-presets" id="sim-presets" aria-label="Expiry price scenarios"></div>
-
-                    <div class="sim-outcome-box" id="sim-outcome-box">
-                        <div class="sim-outcome-badge" id="sim-outcome-badge">—</div>
-                        <div class="sim-outcome-grid">
-                            <div><span>Ending value (USD)</span><strong id="sim-end-usd">—</strong></div>
-                            <div><span>Cycle return</span><strong id="sim-return-pct">—</strong></div>
-                            <div><span>Net premium earned</span><strong id="sim-premium-usd">—</strong></div>
-                            <div><span>vs buying spot today</span><strong id="sim-vs-spot">—</strong></div>
-                        </div>
-                        <p class="sim-outcome-note" id="sim-outcome-note">—</p>
-                    </div>
-                </article>
-
-                <article class="card vault-panel">
-                    <div class="panel-head">
-                        <div>
-                            <h2>Execution &amp; RFQ depth</h2>
-                            <p class="card-subtitle">Active option book, market-maker fill share, and comparison vs manual Rysk CSP sellers.</p>
-                        </div>
-                    </div>
-
-                    <div id="vault-open-position-box" class="position-pill-box">Loading active option…</div>
-
-                    <div class="subpanel-title">Counterparty fill share (open contracts)</div>
+                    <div class="subpanel-title">Share of contracts by counterparty</div>
                     <div id="vault-mm-breakdown" class="usage-content"><p class="loading">Loading buyers…</p></div>
 
-                    <div class="subpanel-title">vs Manual Rysk 30d CSP benchmark</div>
+                    <div class="subpanel-title">Manual put sales on Rysk</div>
                     <div id="vault-benchmark-box" class="benchmark-box">Loading benchmark…</div>
                 </article>
 
                 <article class="card vault-panel">
                     <div class="panel-head">
                         <div>
-                            <h2>Queue health &amp; fee economics</h2>
-                            <p class="card-subtitle">Next-Friday capital flow balance, protocol fees earned, and vault state-machine rules.</p>
+                            <h2>Liquidity &amp; fees</h2>
+                            <p class="card-subtitle">Estimated withdrawals use the latest value per share.</p>
                         </div>
                     </div>
 
                     <dl class="econ-list" id="vault-econ-list">
-                        <div><dt>Pending Fri deposits</dt><dd id="econ-pending-in">—</dd></div>
+                        <div><dt>Pending deposits</dt><dd id="econ-pending-in">—</dd></div>
                         <div><dt>Queued withdrawals</dt><dd id="econ-pending-out">—</dd></div>
-                        <div><dt>Net next-epoch flow</dt><dd id="econ-net-flow">—</dd></div>
-                        <div><dt>Cumulative Rysk fees (10%)</dt><dd id="econ-cum-fees">—</dd></div>
-                        <div><dt>Illustrative annual fee pace</dt><dd id="econ-fee-runrate">—</dd></div>
+                        <div><dt>Net queued flow</dt><dd id="econ-net-flow">—</dd></div>
+                        <div><dt>Total protocol fees</dt><dd id="econ-cum-fees">—</dd></div>
+                        <div><dt>Current cycle fees</dt><dd id="econ-cycle-fees">—</dd></div>
                         <div><dt>APR pause floor</dt><dd id="econ-apr-floor">—</dd></div>
                     </dl>
 
                     <div class="mode-rules-strip">
-                        <div><strong>Normal</strong><span>Options open · Friday deposits &amp; withdrawals</span></div>
-                        <div><strong>Paused</strong><span>&lt;5% APR · stays in USDC · daily liquidity</span></div>
-                        <div><strong>Exit</strong><span>Assigned below strike · instant HYPE + USDC exit</span></div>
+                        <div><strong>Normal</strong><span>Deposits and withdrawals process on Fridays.</span></div>
+                        <div><strong>Paused</strong><span>The vault holds USDC and offers daily withdrawals.</span></div>
+                        <div><strong>Exit</strong><span>After assignment, holders can withdraw the asset and remaining USDC.</span></div>
                     </div>
                 </article>
             </section>
@@ -214,8 +183,8 @@
             <section id="vault-ledger" class="card vault-table-card" aria-labelledby="vault-ledger-title">
                 <div class="chart-title-row">
                     <div>
-                        <h2 id="vault-ledger-title">Cycle &amp; execution ledger</h2>
-                        <p class="card-subtitle">Verified option writes, epoch transitions, settlements, and withdrawal requests from Rysk V8 snapshots.</p>
+                        <h2 id="vault-ledger-title">Cycle ledger</h2>
+                        <p class="card-subtitle">Recent vault events, newest first. Select a transaction to verify it on-chain.</p>
                     </div>
                     <div class="tabs" id="ledger-filter-tabs" aria-label="Filter ledger events">
                         <button class="tab-button active" data-ledger-filter="all" type="button">All events</button>
@@ -231,9 +200,9 @@
                                 <th>Epoch</th>
                                 <th>Event</th>
                                 <th>Details</th>
-                                <th class="num">Net Premium</th>
+                                <th class="num">Net premium</th>
                                 <th class="num">APR</th>
-                                <th>Tx</th>
+                                <th>Transaction</th>
                             </tr>
                         </thead>
                         <tbody id="vault-ledger-body">
@@ -241,41 +210,6 @@
                         </tbody>
                     </table>
                 </div>
-            </section>
-
-            <details class="overview-details vault-directory-details" id="vault-directory">
-                <summary>All Rysk V8 &amp; institutional pools <span id="directory-summary-count">Loading…</span></summary>
-                <section class="card vault-table-card">
-                    <div class="chart-title-row">
-                        <div>
-                            <h2>Full V8 pool registry (transparency view)</h2>
-                            <p class="card-subtitle">Every pool returned by <code>premium.rysk.finance/api/pools</code>, clearly separating active vaults from historical pools, unfunded shells, and internal Rysk tests.</p>
-                        </div>
-                    </div>
-                    <div class="table-scroll">
-                        <table class="data-table" id="vault-directory-table">
-                            <thead>
-                                <tr>
-                                    <th>Pool</th>
-                                    <th>Network</th>
-                                    <th>Type</th>
-                                    <th>Status</th>
-                                    <th class="num">Open Options</th>
-                                    <th class="num">Snapshots</th>
-                                    <th>Contract</th>
-                                </tr>
-                            </thead>
-                            <tbody id="vault-directory-body">
-                                <tr><td colspan="7" class="loading">Loading pool directory…</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-            </details>
-
-            <section class="card vault-methodology-card" aria-label="Transparency and methodology">
-                <h2>Transparency &amp; methodology</h2>
-                <ul id="vault-methodology-list" class="methodology-bullets"></ul>
             </section>
 
             {% include 'partials/footer.html' %}
