@@ -130,10 +130,53 @@ class TestAccumulatorAnalytics(unittest.TestCase):
         self.assertAlmostEqual(res["active_cycle"]["breakeven_price"], 53.4391, places=3)
         self.assertAlmostEqual(res["active_cycle"]["otm_cushion_pct"], 6.78, places=2)
         self.assertFalse(res["active_cycle"]["in_the_money"])
-        self.assertEqual(res["state"]["vault_mode"], "Normal (Put-Writing)")
+        self.assertEqual(res["state"]["vault_mode"], "Normal")
         self.assertAlmostEqual(res["manual_benchmark"]["spread_vs_manual_pp"], 7.36, places=2)
         self.assertEqual(len(res["counterparties"]), 2)
         self.assertAlmostEqual(res["counterparties"][0]["share_pct"], 97.26, places=2)
+
+        op = res["operating_range"]
+        self.assertTrue(op["available"])
+        self.assertEqual(op["target_price"], 55.0)
+        self.assertAlmostEqual(op["effective_entry"], 53.4391, places=3)
+        self.assertEqual(op["zone"], "normal")
+        self.assertEqual(op["iv_source"], "active_fill_iv")
+        self.assertIsNotNone(op["pause_ceiling_price"])
+        self.assertGreater(op["pause_ceiling_price"], 65.0)
+        self.assertGreater(len(op["apr_curve"]), 10)
+
+    def test_operating_range_zones_and_realized_vol_fallback(self):
+        from vault_services import compute_operating_range
+
+        candles = [(1796000000 + i * 14400, 56.0 + ((-1) ** i) * 0.45) for i in range(24)]
+        exit_rng = compute_operating_range(
+            target_price=55.0,
+            effective_entry=53.44,
+            spot_price=52.0,
+            period_days=14,
+            min_apr_floor=5.0,
+            fee_rate_pct=10.0,
+            active_cycle_fills=[],
+            next_expiry=None,
+            spot_candles=candles,
+        )
+        self.assertTrue(exit_rng["available"])
+        self.assertEqual(exit_rng["zone"], "exit")
+        self.assertEqual(exit_rng["iv_source"], "realized_30d_vol")
+        self.assertGreater(exit_rng["pause_ceiling_price"], 55.0)
+
+        paused_rng = compute_operating_range(
+            target_price=55.0,
+            effective_entry=None,
+            spot_price=140.0,
+            period_days=14,
+            min_apr_floor=5.0,
+            fee_rate_pct=10.0,
+            active_cycle_fills=[],
+            next_expiry=None,
+            spot_candles=candles,
+        )
+        self.assertEqual(paused_rng["zone"], "paused")
 
     def test_prior_fills_never_supply_yield_for_idle_or_unmatched_cycle(self):
         pool, balances, positions, snapshots, prices, _, benchmark = self._sample_inputs()
@@ -172,12 +215,18 @@ class TestVaultRoutes(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
 
-    def test_vaults_page_renders(self):
-        resp = self.client.get("/vaults")
+    def test_accumulator_page_renders_and_legacy_vaults_redirects(self):
+        legacy = self.client.get("/vaults")
+        self.assertEqual(legacy.status_code, 302)
+        self.assertTrue(legacy.headers["Location"].endswith("/accumulator"))
+
+        resp = self.client.get("/accumulator")
         self.assertEqual(resp.status_code, 200)
         body = resp.get_data(as_text=True)
-        self.assertIn("Rolling <em>vaults</em>", body)
-        self.assertIn("Cycle premium yield", body)
+        self.assertIn("Rysk <em>Accumulator</em>", body)
+        self.assertIn("Net APR", body)
+        self.assertIn('id="accumulator-range"', body)
+        self.assertIn('id="range-bound-chart"', body)
         self.assertIn('id="cap-legend-remaining"', body)
         self.assertIn('id="vault-ledger"', body)
         self.assertIn('href="#vault-analytics"', body)
@@ -189,7 +238,7 @@ class TestVaultRoutes(unittest.TestCase):
     @patch("vault_services._summarize_other_pool")
     def test_page_skips_directory_and_caches_scopes_separately(self, summarize, get_json):
         summarize.return_value = {"name": "Other pool", "status": "unfunded_shell", "snapshot_count": 0}
-        endpoint = "/api/vaults/overview"
+        endpoint = "/api/accumulator/overview"
         page = endpoint + "?scope=accumulators"
         result = self.client.get(page).get_json()
         self.assertTrue(result["success"])
@@ -212,11 +261,12 @@ class TestVaultRoutes(unittest.TestCase):
             "other_pools": [],
             "methodology": {"sources": [], "transparency_notes": []},
         }
-        resp = self.client.get("/api/vaults/overview")
-        self.assertEqual(resp.status_code, 200)
-        data = resp.get_json()
-        self.assertTrue(data["success"])
-        self.assertEqual(data["summary"]["accumulator_count"], 1)
+        for path in ("/api/accumulator/overview", "/api/vaults/overview"):
+            resp = self.client.get(path)
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertTrue(data["success"])
+            self.assertEqual(data["summary"]["accumulator_count"], 1)
 
 
 if __name__ == "__main__":

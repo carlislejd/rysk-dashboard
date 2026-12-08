@@ -12,15 +12,17 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from db import get_db
-from hyperliquid_client import get_current_price
+from hyperliquid_client import ASSET_MAPPING, get_current_price
 
 logger = logging.getLogger(__name__)
 
 PREMIUM_API_BASE = "https://premium.rysk.finance"
 HYPEREVM_RPC_URL = "https://rpc.hyperliquid.xyz/evm"
+HYPERLIQUID_INFO_URL = "https://api.hyperliquid.xyz/info"
 REQUEST_TIMEOUT = 10
 RPC_TIMEOUT = 8
 CACHE_TTL_SECONDS = 60
+CANDLE_CACHE_TTL_SECONDS = 300
 MAX_SNAPSHOT_PAGES = 20
 
 # Precomputed 4-byte selectors for PhysicalLiquidityPool view functions (zero-arg calls)
@@ -58,6 +60,281 @@ CHAIN_LABELS = {
 
 _cache_lock = threading.Lock()
 _overview_cache: Dict[bool, Dict[str, Any]] = {}
+_candle_cache: Dict[str, Dict[str, Any]] = {}
+
+
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def _bs_put_price(spot: float, strike: float, time_years: float, sigma: float) -> float:
+    """Black-Scholes European put price (r = 0) for estimating the 5% APR pause ceiling."""
+    if spot <= 0 or strike <= 0:
+        return 0.0
+    if time_years <= 0 or sigma <= 0:
+        return max(strike - spot, 0.0)
+    vol_sqrt_t = sigma * math.sqrt(time_years)
+    d1 = (math.log(spot / strike) + 0.5 * sigma * sigma * time_years) / vol_sqrt_t
+    d2 = d1 - vol_sqrt_t
+    return max(0.0, strike * _norm_cdf(-d2) - spot * _norm_cdf(-d1))
+
+
+def _implied_vol_put(gross_put_price: float, spot: float, strike: float, time_years: float) -> Optional[float]:
+    """Invert Black-Scholes put price for annualized implied volatility."""
+    intrinsic = max(strike - spot, 0.0)
+    if gross_put_price <= intrinsic + 1e-6 or spot <= 0 or strike <= 0 or time_years <= 0:
+        return None
+    lo, hi = 0.05, 4.0
+    if _bs_put_price(spot, strike, time_years, hi) < gross_put_price:
+        return None
+    for _ in range(70):
+        mid = 0.5 * (lo + hi)
+        if _bs_put_price(spot, strike, time_years, mid) < gross_put_price:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _pause_ceiling_for_min_apr(
+    strike: float,
+    period_days: int,
+    sigma: float,
+    min_net_apr_pct: float = 5.0,
+    fee_rate_pct: float = 10.0,
+) -> Optional[float]:
+    """Spot price where a fresh period_days put yields min_net_apr_pct after Rysk's fee."""
+    if strike <= 0 or period_days <= 0 or sigma <= 0 or min_net_apr_pct <= 0 or fee_rate_pct >= 100:
+        return None
+    time_years = period_days / 365.0
+    fee = fee_rate_pct / 100.0
+    target_gross = strike * ((min_net_apr_pct / 100.0) / (1.0 - fee)) * time_years
+    if _bs_put_price(strike * 0.5, strike, time_years, sigma) <= target_gross:
+        return None
+    lo, hi = strike * 0.5, strike * 4.0
+    while _bs_put_price(hi, strike, time_years, sigma) > target_gross and hi < strike * 20.0:
+        hi *= 1.5
+    for _ in range(70):
+        mid = 0.5 * (lo + hi)
+        if _bs_put_price(mid, strike, time_years, sigma) > target_gross:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _realized_vol_from_candles(candles: List[Tuple[int, float]]) -> Optional[float]:
+    """Annualized realized volatility from candle closes as fallback when no active fills exist."""
+    if len(candles) < 8:
+        return None
+    log_rets: List[float] = []
+    dts: List[int] = []
+    for idx in range(1, len(candles)):
+        t0, p0 = candles[idx - 1]
+        t1, p1 = candles[idx]
+        if p0 > 0 and p1 > 0 and t1 > t0:
+            log_rets.append(math.log(p1 / p0))
+            dts.append(t1 - t0)
+    if len(log_rets) < 6:
+        return None
+    mean_r = sum(log_rets) / len(log_rets)
+    var = sum((r - mean_r) ** 2 for r in log_rets) / max(1, len(log_rets) - 1)
+    dts.sort()
+    median_dt = dts[len(dts) // 2]
+    periods_per_year = (365.0 * 86400.0) / max(60, median_dt)
+    sigma = math.sqrt(max(0.0, var) * periods_per_year)
+    return sigma if 0.05 <= sigma <= 4.0 else None
+
+
+def fetch_spot_candles(underlying: str, days: int = 30, interval: str = "4h") -> List[Tuple[int, float]]:
+    """Fetch recent Hyperliquid spot/perp reference candles for the Accumulator operating-range chart."""
+    coin = ASSET_MAPPING.get(underlying.upper(), underlying.upper())
+    cache_key = f"{coin}:{days}:{interval}"
+    now = time.time()
+    with _cache_lock:
+        cached = _candle_cache.get(cache_key)
+        if cached and (now - cached["ts"]) < CANDLE_CACHE_TTL_SECONDS:
+            return cached["candles"]
+
+    end_ms = int(now * 1000)
+    start_ms = end_ms - days * 86400 * 1000
+    try:
+        resp = requests.post(
+            HYPERLIQUID_INFO_URL,
+            json={
+                "type": "candleSnapshot",
+                "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms},
+            },
+            headers={"Content-Type": "application/json", "User-Agent": "RyskIntelligence/1.0"},
+            timeout=REQUEST_TIMEOUT,
+        )
+        resp.raise_for_status()
+        raw = resp.json()
+        candles: List[Tuple[int, float]] = []
+        if isinstance(raw, list):
+            for item in raw:
+                ts = _safe_int(item.get("t")) // 1000
+                close = _safe_float(item.get("c"))
+                if ts > 0 and close is not None and close > 0:
+                    candles.append((ts, round(close, 4)))
+        candles.sort(key=lambda c: c[0])
+        with _cache_lock:
+            _candle_cache[cache_key] = {"ts": now, "candles": candles}
+        return candles
+    except Exception as exc:
+        logger.warning("Hyperliquid candle fetch failed for %s: %s", coin, exc)
+        if cached:
+            return cached["candles"]
+        return []
+
+
+def compute_operating_range(
+    target_price: Optional[float],
+    effective_entry: Optional[float],
+    spot_price: Optional[float],
+    period_days: int,
+    min_apr_floor: float,
+    fee_rate_pct: float,
+    active_cycle_fills: List[Dict[str, Any]],
+    next_expiry: Optional[int],
+    spot_candles: Optional[List[Tuple[int, float]]] = None,
+    epoch_prices: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Compute the Accumulator's range-bound operating corridor: target conversion floor to 5% APR pause ceiling."""
+    if not target_price or target_price <= 0:
+        return {"available": False}
+
+    candles = list(spot_candles or [])
+    if spot_price and spot_price > 0 and candles:
+        # Anchor the tail to the live midpoint so the chart matches the headline spot price.
+        last_ts = candles[-1][0]
+        now_ts = int(time.time())
+        if now_ts > last_ts:
+            candles.append((now_ts, round(spot_price, 4)))
+
+    def nearest_spot(ts: int) -> Optional[float]:
+        if candles:
+            best_t, best_p = min(candles, key=lambda c: abs(c[0] - ts))
+            if abs(best_t - ts) <= 12 * 3600:
+                return best_p
+        if epoch_prices:
+            ep_p = _safe_float(epoch_prices[-1].get("primaryUsdPrice"))
+            if ep_p and ep_p > 0:
+                return ep_p
+        return spot_price
+
+    # Calibrate implied volatility from active cycle fills when available.
+    sigma: Optional[float] = None
+    iv_source = "unavailable"
+    write_markers: List[Dict[str, Any]] = []
+
+    if active_cycle_fills and next_expiry:
+        total_contracts = sum(f["contracts"] for f in active_cycle_fills)
+        total_gross = sum(f["gross_premium"] for f in active_cycle_fills)
+        total_notional = sum(f["notional"] for f in active_cycle_fills)
+        if total_contracts > 0 and total_gross > 0 and total_notional > 0:
+            avg_ts = int(sum(f["timestamp"] * f["notional"] for f in active_cycle_fills) / total_notional)
+            t_fill_years = max(0.25, (next_expiry - avg_ts) / 86400.0) / 365.0
+            s_at_fill = nearest_spot(avg_ts)
+            if s_at_fill and s_at_fill > 0:
+                iv = _implied_vol_put(total_gross / total_contracts, s_at_fill, target_price, t_fill_years)
+                if iv is not None:
+                    sigma = iv
+                    iv_source = "active_fill_iv"
+            weighted_apr = sum(f["apr"] * f["notional"] for f in active_cycle_fills) / total_notional
+            if s_at_fill and s_at_fill > 0:
+                write_markers.append({
+                    "timestamp": avg_ts,
+                    "spot": round(s_at_fill, 2),
+                    "net_apr_pct": round(weighted_apr, 1),
+                    "contracts": round(total_contracts, 1),
+                })
+
+    if sigma is None and spot_candles:
+        rv = _realized_vol_from_candles(spot_candles)
+        if rv is not None:
+            sigma = rv
+            iv_source = "realized_30d_vol"
+
+    pause_ceiling = (
+        _pause_ceiling_for_min_apr(target_price, period_days, sigma, min_apr_floor, fee_rate_pct)
+        if sigma is not None
+        else None
+    )
+
+    pause_band = None
+    if sigma is not None and pause_ceiling is not None:
+        iv_low = max(0.25, sigma - 0.20)
+        iv_high = min(2.50, sigma + 0.20)
+        p_low = _pause_ceiling_for_min_apr(target_price, period_days, iv_low, min_apr_floor, fee_rate_pct)
+        p_high = _pause_ceiling_for_min_apr(target_price, period_days, iv_high, min_apr_floor, fee_rate_pct)
+        pause_band = {
+            "low_iv_pct": round(iv_low * 100.0, 0),
+            "low_price": round(p_low, 2) if p_low is not None else None,
+            "base_iv_pct": round(sigma * 100.0, 1),
+            "base_price": round(pause_ceiling, 2),
+            "high_iv_pct": round(iv_high * 100.0, 0),
+            "high_price": round(p_high, 2) if p_high is not None else None,
+        }
+
+    # Estimate fresh 14d net APR across prices for hover tooltips on the range chart
+    apr_curve: List[List[float]] = []
+    fresh_net_apr_at_spot = None
+    if sigma is not None:
+        t_cycle = max(1, period_days) / 365.0
+        fee = fee_rate_pct / 100.0
+        if spot_price and spot_price > 0:
+            g_spot = _bs_put_price(spot_price, target_price, t_cycle, sigma)
+            fresh_net_apr_at_spot = round((g_spot * (1.0 - fee) / target_price) * (365.0 / max(1, period_days)) * 100.0, 1)
+        lo_s = target_price * 0.85
+        hi_s = (pause_band["high_price"] if pause_band and pause_band.get("high_price") else (pause_ceiling or target_price * 1.5)) * 1.08
+        steps = 28
+        for i in range(steps + 1):
+            s = lo_s + (hi_s - lo_s) * (i / steps)
+            g = _bs_put_price(s, target_price, t_cycle, sigma)
+            net_apr = (g * (1.0 - fee) / target_price) * (365.0 / max(1, period_days)) * 100.0
+            apr_curve.append([round(s, 2), round(net_apr, 1)])
+
+    zone = "unknown"
+    pct_above_target = None
+    pct_to_pause = None
+    position_in_range_pct = None
+    if spot_price and spot_price > 0:
+        pct_above_target = round(((spot_price - target_price) / target_price) * 100.0, 2)
+        if spot_price <= target_price:
+            zone = "exit"
+        elif pause_ceiling is not None and spot_price >= pause_ceiling:
+            zone = "paused"
+        else:
+            zone = "normal"
+        if pause_ceiling is not None and pause_ceiling > target_price:
+            pct_to_pause = round(((pause_ceiling - spot_price) / spot_price) * 100.0, 2)
+            position_in_range_pct = round(
+                max(0.0, min(100.0, ((spot_price - target_price) / (pause_ceiling - target_price)) * 100.0)),
+                1,
+            )
+
+    return {
+        "available": True,
+        "target_price": round(target_price, 4),
+        "effective_entry": round(effective_entry, 4) if effective_entry is not None else None,
+        "spot_price": round(spot_price, 4) if spot_price is not None else None,
+        "min_apr_floor": round(min_apr_floor, 2),
+        "period_days": period_days,
+        "fee_rate_pct": round(fee_rate_pct, 2),
+        "implied_vol_pct": round(sigma * 100.0, 1) if sigma is not None else None,
+        "iv_source": iv_source,
+        "pause_ceiling_price": round(pause_ceiling, 2) if pause_ceiling is not None else None,
+        "pause_ceiling_band": pause_band,
+        "fresh_net_apr_at_spot": fresh_net_apr_at_spot,
+        "zone": zone,
+        "pct_above_target": pct_above_target,
+        "pct_to_pause": pct_to_pause,
+        "position_in_range_pct": position_in_range_pct,
+        "write_markers": write_markers,
+        "candles": [[ts, close] for ts, close in candles],
+        "apr_curve": apr_curve,
+    }
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
@@ -301,6 +578,7 @@ def analyze_accumulator_vault(
     spot_price: Optional[float],
     manual_benchmark: Dict[str, Any],
     now_ts: Optional[int] = None,
+    spot_candles: Optional[List[Tuple[int, float]]] = None,
 ) -> Dict[str, Any]:
     """Build complete, transparent analytics payload for an Accumulator vault."""
     now = int(now_ts or time.time())
@@ -535,16 +813,29 @@ def analyze_accumulator_vault(
         otm_cushion_pct = round(((spot_price - active_strike) / spot_price) * 100.0, 2)
         in_the_money = spot_price < active_strike
 
-    # Infer human-readable vault mode per Rysk Accumulator docs
+    # Infer human-readable vault mode per Rysk Accumulator docs (Normal / Paused / Exit)
     if idle_primary > 0.01:
-        vault_mode = "Exit (Assigned)"
+        vault_mode = "Exit"
         vault_mode_tone = "exit"
     elif parsed_positions:
-        vault_mode = "Normal (Put-Writing)"
+        vault_mode = "Normal"
         vault_mode_tone = "normal"
     else:
-        vault_mode = "Paused / Idle"
+        vault_mode = "Paused"
         vault_mode_tone = "paused"
+
+    operating_range = compute_operating_range(
+        target_price=active_strike,
+        effective_entry=breakeven_price,
+        spot_price=spot_price,
+        period_days=period_days,
+        min_apr_floor=min_apr if min_apr is not None else 5.0,
+        fee_rate_pct=fee_rate_pct,
+        active_cycle_fills=active_cycle_fills,
+        next_expiry=next_expiry,
+        spot_candles=spot_candles,
+        epoch_prices=epoch_prices_sorted,
+    )
 
     protocol_fees_onchain = onchain.get("protocol_fees_secondary") if onchain.get("available") else None
     protocol_fees_total = (
@@ -659,6 +950,7 @@ def analyze_accumulator_vault(
             "spread_vs_manual_pp": benchmark_spread_pp,
         },
         "positions": parsed_positions,
+        "operating_range": operating_range,
         "series": {
             "tvl": tvl_series,
             "premium": premium_series,
@@ -756,6 +1048,7 @@ def build_vaults_overview(force_refresh: bool = False, *, include_directory: boo
                 spot_price = get_current_price(underlying)
             except Exception:
                 spot_price = None
+            spot_candles = fetch_spot_candles(underlying, days=30, interval="4h")
             manual_benchmark = query_manual_csp_benchmark(underlying, days=30, now_ts=int(now))
             accumulators.append(
                 analyze_accumulator_vault(
@@ -768,6 +1061,7 @@ def build_vaults_overview(force_refresh: bool = False, *, include_directory: boo
                     spot_price=spot_price,
                     manual_benchmark=manual_benchmark,
                     now_ts=int(now),
+                    spot_candles=spot_candles,
                 )
             )
         elif include_directory:
@@ -802,14 +1096,15 @@ def build_vaults_overview(force_refresh: bool = False, *, include_directory: boo
         "accumulators": accumulators,
         "methodology": {
             "sources": [
-                "Rysk V8 / Premium Pool API (premium.rysk.finance/api/pools, balances, positions, snapshots, epoch-prices)",
+                "Rysk Accumulator API (premium.rysk.finance/api/pools, balances, positions, snapshots, epoch-prices)",
                 "HyperEVM JSON-RPC direct eth_call on PhysicalLiquidityPool proxy contract",
-                "Hyperliquid allMids reference price for distance to strike",
+                "Hyperliquid allMids and 4h candleSnapshot for spot reference and operating-range path",
                 "Rysk Intelligence local SQLite execution archive for 30d manual CSP benchmark",
             ],
             "transparency_notes": [
-                "Active TVL equals locked option collateral plus idle pool USDC. Pending next-Friday deposits are reported separately and excluded from Active TVL until processed at the epoch boundary.",
-                "Net APR annualizes option premium after fees on strike collateral. It excludes assignment gains or losses. Gross APR uses premium before fees.",
+                "Vault capital equals locked USDC backing open options plus unsold USDC. Pending next-Friday deposits are reported separately and excluded from vault capital until processed at Friday 08:00 UTC.",
+                "Net APR annualizes option premium after Rysk's 10% fee on premium over locked target collateral. It excludes gains or losses if options are exercised into the underlying.",
+                "The 5% APR pause ceiling estimates the spot price where a fresh 14-day option at the target price yields the 5% APR floor after fees, calibrated to current cycle implied volatility.",
             ],
         },
     }

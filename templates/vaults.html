@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rysk Intelligence — Vaults &amp; Accumulators</title>
+    <title>Rysk Intelligence — Accumulator</title>
     {% include 'partials/head.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/vaults.css') }}">
 </head>
 <body data-page="vaults">
-{% set page = 'vaults' %}{% set page_label = 'Vaults' %}{% set jumps = [('vault-hero', 'Accumulator'), ('vault-analytics', 'Execution & liquidity'), ('vault-ledger', 'Cycle ledger')] %}
+{% set page = 'vaults' %}{% set page_label = 'Accumulator' %}{% set jumps = [('vault-hero', 'Overview'), ('accumulator-range', 'Operating range'), ('vault-analytics', 'Weekly cycle & liquidity'), ('vault-ledger', 'Event ledger')] %}
     <div class="app-shell">
         {% include 'partials/sidebar.html' %}
         <main id="workspace" tabindex="-1" class="container app-main vaults-page">
@@ -17,13 +17,13 @@
                 {% include 'partials/topbar.html' %}
                 <div class="page-intro protocol-intro">
                     <div>
-                        <h1>Rolling <em>vaults</em></h1>
-                        <p class="page-description">Rysk Accumulators sell puts backed by USDC. If the price is below the strike at expiry, the vault buys it at the strike.</p>
+                        <h1>Rysk <em>Accumulator</em></h1>
+                        <p class="page-description">Earn yield in USDC while waiting to buy an asset at your target price. Options expire every other Friday at 08:00 UTC, and the vault only writes while yield clears the 5% APR floor.</p>
                     </div>
                 </div>
             </header>
 
-            <nav class="act-nav overview-jumps" id="act-nav" aria-label="Vaults sections">
+            <nav class="act-nav overview-jumps" id="act-nav" aria-label="Accumulator sections">
                 {% for href, label in jumps %}
                 <a href="#{{ href }}" data-act="{{ href }}"{% if loop.first %} class="active"{% endif %}>{{ label }}</a>
                 {% endfor %}
@@ -31,8 +31,8 @@
 
             <div class="protocol-toolbar vaults-toolbar">
                 <div class="vault-selector-wrap">
-                    <span class="control-label">Strategy</span>
-                    <div class="tabs" id="vault-selector-tabs" aria-label="Select Accumulator vault">
+                    <span class="control-label">Accumulator</span>
+                    <div class="tabs" id="vault-selector-tabs" aria-label="Select Accumulator">
                         <button class="tab-button active" type="button">Loading…</button>
                     </div>
                 </div>
@@ -43,8 +43,8 @@
                 <section class="card pace-card vault-capital-card" aria-labelledby="vault-capital-title">
                     <div class="pace-heading">
                         <div>
-                            <h2 id="vault-capital-title">Capital &amp; capacity</h2>
-                            <span class="vault-subhead">Active USDC and pending deposits count toward the cap.</span>
+                            <h2 id="vault-capital-title">Vault capital &amp; cap</h2>
+                            <span class="vault-subhead">Locked USDC, unsold USDC, and pending Friday deposits count toward the cap.</span>
                         </div>
                         <span id="vault-epoch-badge" class="vault-mode-pill">Epoch —</span>
                     </div>
@@ -59,17 +59,17 @@
                             <span class="vault-cap-seg pending" id="cap-seg-pending" style="width:0%"></span>
                         </div>
                         <div class="vault-cap-legend">
-                            <span><i class="swatch active"></i>Active TVL <strong id="cap-legend-active">—</strong></span>
+                            <span><i class="swatch active"></i>Vault capital <strong id="cap-legend-active">—</strong></span>
                             <span><i class="swatch pending"></i>Pending deposits <strong id="cap-legend-pending">—</strong></span>
                             <span class="vault-cap-remaining">Remaining <strong id="cap-legend-remaining">—</strong></span>
                         </div>
                     </div>
 
-                    <div id="vault-series-kpis" class="pace-metrics" role="group" aria-label="Vault chart series">
+                    <div id="vault-series-kpis" class="pace-metrics" role="group" aria-label="Accumulator chart series">
                         <button type="button" data-vault-metric="tvl" aria-pressed="true">
-                            <span>Active TVL</span>
+                            <span>Vault capital</span>
                             <strong id="kpi-active-tvl">—</strong>
-                            <small id="kpi-active-tvl-sub">Locked + idle USDC</small>
+                            <small id="kpi-active-tvl-sub">Locked + unsold USDC</small>
                         </button>
                         <button type="button" data-vault-metric="premium" aria-pressed="false">
                             <span>Net premium</span>
@@ -77,105 +77,139 @@
                             <small id="kpi-cum-premium-sub">All cycles</small>
                         </button>
                         <button type="button" data-vault-metric="pps" aria-pressed="false">
-                            <span>NAV / share</span>
+                            <span>Share price</span>
                             <strong id="kpi-nav-share">—</strong>
-                            <small id="kpi-nav-share-sub">Estimated</small>
+                            <small id="kpi-nav-share-sub">Set every Friday</small>
                         </button>
                     </div>
 
-                    <div id="vault-series-chart" aria-label="Selected vault metric over time"></div>
-                    <p class="pace-reading" id="vault-series-reading" role="status">Loading vault history…</p>
+                    <div id="vault-series-chart" aria-label="Selected accumulator metric over time"></div>
+                    <p class="pace-reading" id="vault-series-reading" role="status">Loading accumulator history…</p>
                 </section>
 
                 <section class="card open-snapshot vault-cycle-card" aria-labelledby="vault-cycle-title">
                     <div class="protocol-open-value">
                         <div class="cycle-head-row">
-                            <h2 id="vault-cycle-title">Cycle premium yield <button type="button" class="metric-help" data-glossary="Accumulator Vault" aria-label="How is cycle premium yield calculated?">?</button></h2>
+                            <h2 id="vault-cycle-title">Net APR <span class="hero-tag">(annualized)</span> <button type="button" class="metric-help" data-glossary="Net APR" aria-label="How is annualized net APR calculated?">?</button></h2>
                             <span id="cycle-mode-badge" class="cycle-mode-badge">—</span>
                         </div>
-                        <strong id="hero-cycle-yield">—</strong>
-                        <span id="hero-cycle-sub">Loading cycle premium…</span>
-                        <span id="hero-cycle-apr"></span>
+                        <strong id="hero-cycle-apr">—</strong>
+                        <span id="hero-cycle-yield">Loading cycle yield…</span>
+                        <span id="hero-cycle-gross"></span>
                     </div>
 
                     <div class="snapshot-expiry">
-                        <span>Expiry</span>
+                        <span>Next expiry</span>
                         <strong id="hero-expiry">—</strong>
                         <small id="hero-expiry-sub"></small>
                     </div>
 
                     <div class="snapshot-expiry">
-                        <span>Strike / reference</span>
+                        <span>Target price / spot</span>
                         <strong id="hero-strike-spot">—</strong>
                         <small id="hero-cushion-sub">—</small>
                     </div>
 
                     <div class="snapshot-expiry">
-                        <span>Effective breakeven <button type="button" class="metric-help" data-glossary="Effective Breakeven" aria-label="What is effective breakeven?">?</button></span>
+                        <span>Effective entry <button type="button" class="metric-help" data-glossary="Effective entry" aria-label="What is effective entry?">?</button></span>
                         <strong id="hero-breakeven">—</strong>
                         <small id="hero-breakeven-sub"></small>
                     </div>
 
                     <div class="snapshot-expiry">
-                        <span>Open puts</span>
+                        <span>Open options</span>
                         <strong id="hero-open-book">—</strong>
                         <small id="hero-open-book-sub">—</small>
                     </div>
 
                     <div class="cycle-links-row">
-                        <a id="vault-app-link" href="https://app.rysk.finance/" target="_blank" rel="noopener noreferrer">Open vault on Rysk ↗</a>
+                        <a id="vault-app-link" href="https://app.rysk.finance/" target="_blank" rel="noopener noreferrer">Open Accumulator on Rysk ↗</a>
                         <a id="vault-explorer-link" href="https://hyperevmscan.io/" target="_blank" rel="noopener noreferrer">Contract ↗</a>
                     </div>
 
                     <details>
-                        <summary>Measurement &amp; source</summary>
-                        <p>Cycle yield divides net premium by strike collateral. Net APR annualizes each fill and weights it by notional. Both figures exclude gains or losses from assignment.</p>
-                        <p>Capital comes from the vault contract and Rysk V8 snapshots. The reference price is the latest recorded Hyperliquid midpoint. The settlement price can differ.</p>
+                        <summary>How Accumulator works</summary>
+                        <p>Net APR annualizes premium after Rysk's 10% fee on premium over locked target collateral. Options expire every other Friday at 08:00 UTC. Both Net APR and period yield exclude gain or loss if exercised.</p>
+                        <p>Above the target price at expiry, options expire worthless and the vault repeats. At or below target, locked USDC buys the asset and the vault enters Exit mode. Below the 5% APR floor, it pauses in USDC.</p>
                     </details>
                 </section>
             </div>
 
             <div class="protocol-status" id="vault-status-bar" role="status" aria-live="polite">
-                <span>Loading vault data…</span>
+                <span>Loading accumulator data…</span>
             </div>
 
-            <section id="vault-analytics" class="vault-analytics-grid" aria-label="Execution and liquidity">
+            <section id="accumulator-range" class="card range-card" aria-labelledby="range-card-title">
+                <div class="range-header">
+                    <div>
+                        <div class="range-title-line">
+                            <h2 id="range-card-title">Operating range <button type="button" class="metric-help" data-glossary="Operating range" aria-label="How does the operating range work?">?</button></h2>
+                            <span id="range-zone-pill" class="range-zone-pill">—</span>
+                        </div>
+                        <p class="card-subtitle" id="range-subtitle">The Accumulator earns yield between two bounds: converts into the asset at or below the target price, or pauses in USDC above the 5% APR floor ceiling.</p>
+                    </div>
+                    <div id="range-hover-readout" class="range-hover-readout" aria-live="polite">Hover chart to inspect price &amp; est. 14d APR</div>
+                </div>
+
+                <div class="range-bounds-strip" id="range-bounds-strip">
+                    <div class="range-bound-tile is-exit">
+                        <span class="range-bound-label">Lower bound · Converts (Exit)</span>
+                        <strong id="range-lower-val">—</strong>
+                        <small id="range-lower-sub">Target price at expiry</small>
+                    </div>
+                    <div class="range-bound-tile is-spot">
+                        <span class="range-bound-label">Current spot</span>
+                        <strong id="range-spot-val">—</strong>
+                        <small id="range-spot-sub">Hyperliquid reference</small>
+                    </div>
+                    <div class="range-bound-tile is-paused">
+                        <span class="range-bound-label">Upper bound · 5% APR pause</span>
+                        <strong id="range-upper-val">—</strong>
+                        <small id="range-upper-sub">Est. 14d pause ceiling</small>
+                    </div>
+                </div>
+
+                <div id="range-bound-chart" class="range-chart-stage" aria-label="30-day spot price inside Accumulator operating range"></div>
+                <p class="range-footnote" id="range-footnote">Loading 30-day operating range…</p>
+            </section>
+
+            <section id="vault-analytics" class="vault-analytics-grid" aria-label="Weekly cycle and liquidity">
                 <article class="card vault-panel">
                     <div class="panel-head">
                         <div>
-                            <h2>Open positions</h2>
-                            <p class="card-subtitle" id="vault-open-position-box">Loading open positions…</p>
+                            <h2>Open options &amp; market makers</h2>
+                            <p class="card-subtitle" id="vault-open-position-box">Loading open options…</p>
                         </div>
                     </div>
 
-                    <div class="subpanel-title">Share of contracts by counterparty</div>
-                    <div id="vault-mm-breakdown" class="usage-content"><p class="loading">Loading buyers…</p></div>
+                    <div class="subpanel-title">Whitelisted market makers (RFQ / OTC)</div>
+                    <div id="vault-mm-breakdown" class="usage-content"><p class="loading">Loading counterparties…</p></div>
 
-                    <div class="subpanel-title">Manual put sales on Rysk</div>
+                    <div class="subpanel-title">Manual Rysk CSP benchmark (30d)</div>
                     <div id="vault-benchmark-box" class="benchmark-box">Loading benchmark…</div>
                 </article>
 
                 <article class="card vault-panel">
                     <div class="panel-head">
                         <div>
-                            <h2>Liquidity &amp; fees</h2>
-                            <p class="card-subtitle">Estimated withdrawals use the latest value per share.</p>
+                            <h2>Weekly cycle &amp; fees</h2>
+                            <p class="card-subtitle">Deposits and withdrawals process every Friday at 08:00 UTC.</p>
                         </div>
                     </div>
 
                     <dl class="econ-list" id="vault-econ-list">
-                        <div><dt>Pending deposits</dt><dd id="econ-pending-in">—</dd></div>
-                        <div><dt>Queued withdrawals</dt><dd id="econ-pending-out">—</dd></div>
-                        <div><dt>Net queued flow</dt><dd id="econ-net-flow">—</dd></div>
-                        <div><dt>Total protocol fees</dt><dd id="econ-cum-fees">—</dd></div>
-                        <div><dt>Current cycle fees</dt><dd id="econ-cycle-fees">—</dd></div>
-                        <div><dt>APR pause floor</dt><dd id="econ-apr-floor">—</dd></div>
+                        <div><dt>Pending deposits <small>(next Friday)</small></dt><dd id="econ-pending-in">—</dd></div>
+                        <div><dt>Queued withdrawals <small>(est. at share price)</small></dt><dd id="econ-pending-out">—</dd></div>
+                        <div><dt>Free USDC <small>(unsold + premium)</small></dt><dd id="econ-free-usdc">—</dd></div>
+                        <div><dt>Net Friday queue</dt><dd id="econ-net-flow">—</dd></div>
+                        <div><dt>Rysk fee <small>(10% of premium · cumulative / cycle)</small></dt><dd id="econ-fees-combined">—</dd></div>
+                        <div><dt>Minimum APR floor</dt><dd id="econ-apr-floor">—</dd></div>
                     </dl>
 
                     <div class="mode-rules-strip">
-                        <div><strong>Normal</strong><span>Deposits and withdrawals process on Fridays.</span></div>
-                        <div><strong>Paused</strong><span>The vault holds USDC and offers daily withdrawals.</span></div>
-                        <div><strong>Exit</strong><span>After assignment, holders can withdraw the asset and remaining USDC.</span></div>
+                        <div><strong>Normal</strong><span>Options open, holding no target asset. Deposits and withdrawals process Fridays; mid-cycle withdrawals pay from free USDC (all-or-nothing).</span></div>
+                        <div><strong>Paused</strong><span>Yield below the 5% APR floor and no options open. USDC stays USDC; vault checks daily and allows daily withdrawals.</span></div>
+                        <div><strong>Exit</strong><span>Options exercised at the target price. Deposits close; withdraw the asset plus remaining USDC anytime.</span></div>
                     </div>
                 </article>
             </section>
@@ -183,13 +217,14 @@
             <section id="vault-ledger" class="card vault-table-card" aria-labelledby="vault-ledger-title">
                 <div class="chart-title-row">
                     <div>
-                        <h2 id="vault-ledger-title">Cycle ledger</h2>
-                        <p class="card-subtitle">Recent vault events, newest first. Select a transaction to verify it on-chain.</p>
+                        <h2 id="vault-ledger-title">Event ledger</h2>
+                        <p class="card-subtitle">Option sales, Friday rolls, settlements, and withdrawal requests. Select a hash to verify on-chain.</p>
                     </div>
                     <div class="tabs" id="ledger-filter-tabs" aria-label="Filter ledger events">
                         <button class="tab-button active" data-ledger-filter="all" type="button">All events</button>
-                        <button class="tab-button" data-ledger-filter="OPTION_OPENED" type="button">Option writes</button>
-                        <button class="tab-button" data-ledger-filter="EPOCH" type="button">Epochs</button>
+                        <button class="tab-button" data-ledger-filter="OPTION_OPENED" type="button">Option sales</button>
+                        <button class="tab-button" data-ledger-filter="EPOCH" type="button">Friday rolls</button>
+                        <button class="tab-button" data-ledger-filter="INITIATE_WITHDRAW" type="button">Withdrawals</button>
                     </div>
                 </div>
                 <div class="table-scroll">
@@ -201,12 +236,12 @@
                                 <th>Event</th>
                                 <th>Details</th>
                                 <th class="num">Net premium</th>
-                                <th class="num">APR</th>
+                                <th class="num">Net APR</th>
                                 <th>Transaction</th>
                             </tr>
                         </thead>
                         <tbody id="vault-ledger-body">
-                            <tr><td colspan="7" class="loading">Loading vault ledger…</td></tr>
+                            <tr><td colspan="7" class="loading">Loading event ledger…</td></tr>
                         </tbody>
                     </table>
                 </div>

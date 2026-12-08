@@ -1,4 +1,20 @@
-/* Rysk V8 Vaults & Accumulators tab — aligned with overview.css and desk.css */
+:root {
+    --range-exit: #c0584b;
+    --range-exit-text: #b2483b;
+    --range-pause: #c89b54;
+    --range-pause-text: #946a20;
+    --range-pill-bg: #ffffff;
+}
+
+[data-theme="dark"] {
+    --range-exit: #e07668;
+    --range-exit-text: #f3a195;
+    --range-pause: #dbb26b;
+    --range-pause-text: #efd08d;
+    --range-pill-bg: #15201b;
+}
+
+/* Rysk Accumulator intelligence page — aligned with overview.css and desk.css */
 
 .vaults-toolbar {
     display: flex;
@@ -163,6 +179,14 @@
     gap: 8px;
 }
 
+.hero-tag {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.78;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .cycle-mode-badge {
     padding: 3px 9px;
     border-radius: 999px;
@@ -202,12 +226,186 @@
     text-underline-offset: 4px;
 }
 
+.vaults-page .protocol-open-value #hero-cycle-yield {
+    color: #e9f4e1;
+    font-size: 13.5px;
+    font-weight: 500;
+}
+
+.vaults-page .protocol-open-value #hero-cycle-gross {
+    color: rgba(216, 237, 200, 0.78);
+    font-size: 12px;
+}
+
+/* Range-bound Operating Range card */
+.range-card {
+    margin: 16px 0 18px;
+    scroll-margin-top: 65px;
+}
+
+.range-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 18px;
+    margin-bottom: 14px;
+}
+
+.range-title-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.range-title-line h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.range-header .card-subtitle {
+    margin: 4px 0 0;
+    max-width: 68ch;
+}
+
+.range-zone-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--accent-dim);
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.range-zone-pill.is-exit {
+    background: rgba(192, 88, 75, 0.15);
+    color: #b2483b;
+}
+
+[data-theme="dark"] .range-zone-pill.is-exit {
+    color: #f0a196;
+}
+
+.range-zone-pill.is-paused {
+    background: rgba(200, 155, 84, 0.18);
+    color: #936922;
+}
+
+[data-theme="dark"] .range-zone-pill.is-paused {
+    color: #eccb8a;
+}
+
+.range-hover-readout {
+    padding: 6px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.range-hover-readout strong {
+    color: var(--text-primary);
+}
+
+.range-bounds-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.range-bound-tile {
+    padding: 10px 12px 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.03));
+    position: relative;
+    overflow: hidden;
+}
+
+.range-bound-tile::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--border);
+}
+
+.range-bound-tile.is-exit::before { background: #c0584b; }
+.range-bound-tile.is-spot::before { background: var(--accent); }
+.range-bound-tile.is-paused::before { background: #c89b54; }
+
+.range-bound-label {
+    display: block;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.range-bound-tile strong {
+    display: block;
+    margin: 3px 0 2px;
+    font-size: 20px;
+    line-height: 1.15;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.range-bound-tile small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
+.range-chart-stage {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+}
+
+.range-chart-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    touch-action: pan-y;
+}
+
+.range-chart-svg text {
+    font-family: var(--font-sans);
+}
+
+.range-chart-svg .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.range-footnote {
+    margin: 10px 0 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
 /* Execution and liquidity */
 .vault-analytics-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
-    margin: 16px 0 22px;
+    margin: 0 0 22px;
 }
 
 .vault-panel {
@@ -269,12 +467,19 @@
     color: var(--text-secondary);
 }
 
+.econ-list dt small {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 400;
+}
+
 .econ-list dd {
     margin: 0;
     font-weight: 600;
     font-family: var(--font-mono);
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .econ-list dd.pos { color: var(--accent); }
@@ -283,7 +488,7 @@
 .mode-rules-strip {
     margin-top: auto;
     display: grid;
-    gap: 6px;
+    gap: 7px;
     padding-top: 8px;
 }
 
@@ -291,6 +496,7 @@
     display: flex;
     gap: 10px;
     font-size: 12px;
+    line-height: 1.45;
     color: var(--text-muted);
 }
 
@@ -343,6 +549,16 @@
     color: #e99a8f;
 }
 
+@media (max-width: 640px) {
+    .range-bounds-strip {
+        grid-template-columns: 1fr;
+    }
+    .range-hover-readout {
+        white-space: normal;
+        width: 100%;
+    }
+}
+
 @media (max-width: 760px) {
     .vault-analytics-grid {
         grid-template-columns: 1fr;
@@ -361,11 +577,6 @@
 
 .vaults-page .cycle-head-row {
     flex-wrap: wrap;
-}
-
-.vaults-page .protocol-open-value #hero-cycle-apr {
-    color: #d8edc8;
-    font-size: 13px;
 }
 
 .vault-analytics-grid, .vault-table-card {
@@ -389,10 +600,6 @@
     font-size: 12px;
 }
 
-.econ-list dd {
-    text-align: right;
-}
-
 @media (max-width: 900px) {
     .vault-cycle-card { grid-row: 1; }
 }
@@ -404,6 +611,7 @@
     .vaults-page .pace-metrics button small { display: none; }
     .vaults-page .pace-metrics button span { font-size: 10px; }
     .vaults-page .pace-metrics button { justify-content: space-between; }
+    .range-bound-tile strong { font-size: 18px; }
 }
 
 .vault-table-card .num span { display: none; }
