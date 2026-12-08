@@ -715,41 +715,6 @@
         // New Range-Bound Operating Range chart
         renderOperatingRange(v);
 
-        // Open position & RFQ counterparties
-        const posBox = document.getElementById('vault-open-position-box');
-        posBox.textContent = v.positions?.length
-            ? v.positions.map(p => `${p.contracts.toLocaleString('en-US')} ${v.underlying} options at ${fmtUsd(p.strike, 2)} target · ${fmtUtcDate(p.expiry)} expiry`).join(' / ')
-            : 'No open options.';
-
-        const mmEl = document.getElementById('vault-mm-breakdown');
-        if (v.counterparties && v.counterparties.length) {
-            mmEl.innerHTML = v.counterparties.map(mm => `
-                <div class="usage-row">
-                    <div><span><code>${esc(mm.short_account)}</code></span><strong>${Number(mm.contracts).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${esc(v.underlying)}</strong></div>
-                    <div class="usage-track" aria-hidden="true"><span style="width:${Math.min(100, mm.share_pct)}%"></span></div>
-                    <small>${fmtPct(mm.share_pct, 1)} of contracts · ${fmtCompactUsd(mm.notional)} locked</small>
-                </div>
-            `).join('');
-        } else {
-            mmEl.innerHTML = '<p class="usage-empty">No open market-maker allocations.</p>';
-        }
-
-        // Manual CSP benchmark
-        const bm = v.manual_benchmark || {};
-        const bmBox = document.getElementById('vault-benchmark-box');
-        if (bm.available) {
-            const spreadTxt = bm.spread_vs_manual_pp != null
-                ? ` (${bm.spread_vs_manual_pp >= 0 ? '+' : ''}${bm.spread_vs_manual_pp.toFixed(1)} pp vs manual)`
-                : '';
-            bmBox.innerHTML = `
-                <strong>${fmtPct(bm.weighted_apr)} weighted APR</strong> · ${fmtPct(bm.median_apr)} median${esc(spreadTxt)}<br>
-                ${bm.trade_count.toLocaleString('en-US')} manual ${esc(v.underlying)} puts over ${bm.window_days} days · ${fmtCompactUsd(bm.total_notional)} notional.
-                Strikes and expiries vary.
-            `;
-        } else {
-            bmBox.textContent = `No recent manual ${v.underlying} put sales available for comparison.`;
-        }
-
         // Weekly cycle queue & Rysk fee economics
         document.getElementById('econ-pending-in').textContent = cap.pending_deposits_usdc != null ? '+' + fmtUsd(cap.pending_deposits_usdc, 2) : '—';
         document.getElementById('econ-pending-out').textContent = cap.pending_withdrawals_usdc != null

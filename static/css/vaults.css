@@ -400,19 +400,22 @@
     color: var(--text-muted);
 }
 
-/* Execution and liquidity */
-.vault-analytics-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+/* Weekly cycle & liquidity */
+.vault-cycle-section {
     margin: 0 0 22px;
+}
+
+.vault-cycle-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
 }
 
 .vault-panel {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    margin: 0;
 }
 
 .vault-panel h2 {
@@ -424,32 +427,9 @@
     margin: 0 0 14px;
 }
 
-.subpanel-title {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    margin: 12px 0 8px;
-    font-weight: 600;
-}
-
-.benchmark-box {
-    margin-top: 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--text-secondary);
-}
-
-.benchmark-box strong {
-    color: var(--text-primary);
-}
-
 /* Queue & Economics list */
 .econ-list {
-    margin: 0 0 14px;
+    margin: 0;
     padding: 0;
 }
 
@@ -461,6 +441,10 @@
     padding: 7px 0;
     border-bottom: 1px solid var(--border);
     font-size: 12.5px;
+}
+
+.econ-list > div:last-child {
+    border-bottom: none;
 }
 
 .econ-list dt {
@@ -486,23 +470,25 @@
 .econ-list dd.neg { color: #c0584b; }
 
 .mode-rules-strip {
-    margin-top: auto;
     display: grid;
-    gap: 7px;
-    padding-top: 8px;
+    gap: 10px;
 }
 
 .mode-rules-strip > div {
     display: flex;
     gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.03));
     font-size: 12px;
-    line-height: 1.45;
+    line-height: 1.48;
     color: var(--text-muted);
 }
 
 .mode-rules-strip strong {
     color: var(--text-primary);
-    min-width: 56px;
+    min-width: 54px;
 }
 
 /* Tables & badges */
@@ -560,7 +546,7 @@
 }
 
 @media (max-width: 760px) {
-    .vault-analytics-grid {
+    .vault-cycle-split {
         grid-template-columns: 1fr;
     }
 }

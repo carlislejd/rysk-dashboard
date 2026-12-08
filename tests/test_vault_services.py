@@ -230,7 +230,7 @@ class TestVaultRoutes(unittest.TestCase):
         self.assertIn('id="cap-legend-remaining"', body)
         self.assertIn('id="vault-ledger"', body)
         self.assertIn('href="#vault-analytics"', body)
-        for removed in ("simulator", "payoff", "transparency", "vault-directory", "all v8 pools"):
+        for removed in ("simulator", "payoff", "transparency", "vault-directory", "all v8 pools", "vault-mm-breakdown", "market makers"):
             self.assertNotIn(removed, body.lower())
 
     @patch("vault_services._overview_cache", {})

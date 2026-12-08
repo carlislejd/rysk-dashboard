@@ -173,30 +173,15 @@
                 <p class="range-footnote" id="range-footnote">Loading 30-day operating range…</p>
             </section>
 
-            <section id="vault-analytics" class="vault-analytics-grid" aria-label="Weekly cycle and liquidity">
-                <article class="card vault-panel">
-                    <div class="panel-head">
-                        <div>
-                            <h2>Open options &amp; market makers</h2>
-                            <p class="card-subtitle" id="vault-open-position-box">Loading open options…</p>
-                        </div>
+            <section id="vault-analytics" class="card vault-panel vault-cycle-section" aria-label="Weekly cycle and liquidity">
+                <div class="panel-head">
+                    <div>
+                        <h2>Weekly cycle &amp; fees</h2>
+                        <p class="card-subtitle">Deposits and withdrawals process every Friday at 08:00 UTC.</p>
                     </div>
+                </div>
 
-                    <div class="subpanel-title">Whitelisted market makers (RFQ / OTC)</div>
-                    <div id="vault-mm-breakdown" class="usage-content"><p class="loading">Loading counterparties…</p></div>
-
-                    <div class="subpanel-title">Manual Rysk CSP benchmark (30d)</div>
-                    <div id="vault-benchmark-box" class="benchmark-box">Loading benchmark…</div>
-                </article>
-
-                <article class="card vault-panel">
-                    <div class="panel-head">
-                        <div>
-                            <h2>Weekly cycle &amp; fees</h2>
-                            <p class="card-subtitle">Deposits and withdrawals process every Friday at 08:00 UTC.</p>
-                        </div>
-                    </div>
-
+                <div class="vault-cycle-split">
                     <dl class="econ-list" id="vault-econ-list">
                         <div><dt>Pending deposits <small>(next Friday)</small></dt><dd id="econ-pending-in">—</dd></div>
                         <div><dt>Queued withdrawals <small>(est. at share price)</small></dt><dd id="econ-pending-out">—</dd></div>
@@ -211,7 +196,7 @@
                         <div><strong>Paused</strong><span>Yield below the 5% APR floor and no options open. USDC stays USDC; vault checks daily and allows daily withdrawals.</span></div>
                         <div><strong>Exit</strong><span>Options exercised at the target price. Deposits close; withdraw the asset plus remaining USDC anytime.</span></div>
                     </div>
-                </article>
+                </div>
             </section>
 
             <section id="vault-ledger" class="card vault-table-card" aria-labelledby="vault-ledger-title">
