@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from db import get_db
+import db
+from observability import _read_only_database
 from hyperliquid_client import ASSET_MAPPING, get_current_price
 
 logger = logging.getLogger(__name__)
@@ -501,7 +502,7 @@ def query_manual_csp_benchmark(underlying: str, days: int = 30, now_ts: Optional
     symbols = [underlying.upper(), f"W{underlying.upper()}"]
     placeholders = ",".join("?" for _ in symbols)
     try:
-        with closing(get_db()) as conn:
+        with closing(_read_only_database(db.DB_PATH)) as conn:
             rows = conn.execute(
                 f"""
                 SELECT notional_f, premium_f, apr_f, created_at, expiry, strike_f
@@ -897,6 +898,13 @@ def analyze_accumulator_vault(
             "epoch": onchain.get("epoch") if onchain.get("available") and onchain.get("epoch") is not None else latest_epoch_in_snaps,
             "block_number": onchain.get("block_number") if onchain.get("available") else None,
             "onchain_verified": bool(onchain.get("available")),
+            # A partial RPC batch can verify the epoch without verifying capital.
+            "capital_verified": bool(onchain.get("available")) and all(
+                onchain.get(key) is not None for key in (
+                    "secondary_collateral_allocated", "available_secondary",
+                    "pending_deposits_secondary", "deposit_cap_secondary",
+                )
+            ),
             "total_shares": round(total_shares, 4) if total_shares is not None else None,
             "usd_per_share": round(latest_usd_per_share, 4) if latest_usd_per_share is not None else None,
             "implied_nav_per_share": round(implied_nav_per_share, 4) if implied_nav_per_share is not None else None,

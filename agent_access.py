@@ -46,7 +46,49 @@ def operation(key, group, title, path, question, params=()):
             "question": question, "parameters": params}
 
 
+COIN = parameter("asset", "Hyperliquid underlying, e.g. HYPE or BTC", {"type": "string", "default": "HYPE"}, example="HYPE")
+CANDLE_DAYS = parameter("days", "Daily observations requested (days)", {"type": "integer", "default": 365, "minimum": 1})
+
+
 REQUESTS = (
+    operation("regime", "Options and yield", "Agent regime snapshot", "/api/agent/regime",
+              "Start here. Check freshness, section status, error and source_clocks before comparing open strike notional and gross premium (USD), next expiry shares (%), completed-day risk gates and Accumulator yield. Missing observations are not zero."),
+    operation("accumulator", "Options and yield", "v12 Accumulator pools", "/api/accumulator/overview",
+              "Compare current cycle weighted Net APR (%) after fees, target, effective entry and modeled operating range (USD), capacity, free USDC and cycle net premium (USDC). Check stale, fetched_at, state.onchain_verified and state.capital_verified before the Friday 08:00 UTC roll. APR excludes exercise P&L.",
+              (parameter("scope", "Use accumulators to skip the other pool directory; omit for all pools", {"type": "string", "enum": ["accumulators"]}, example="accumulators"),
+               parameter("refresh", "Bypass the overview cache (true, 1 or yes); normally omit", {"type": "boolean", "default": False}))),
+    operation("clearance", "Options and yield", "Pre-trade clearance", "/api/strategy/clearance",
+              "Check covered-call and cash-secured-put gates at the completed UTC close. Cite as_of_date, annualized realized volatility and log moves (%). No DTE gate unless requested. BTC thresholds are provisional; other unconfigured assets use HYPE thresholds.",
+              (parameter("assets", "Comma-separated Hyperliquid tickers", {"type": "string", "default": "HYPE,BTC"}, example="HYPE,BTC"),
+               parameter("strategy", "Strategy (omit for both)", {"type": "string", "enum": ["cc", "csp", "covered_call", "cash_secured_put", "call", "put"]}),
+               parameter("target_dte", "Target days to expiry", {"type": "number"}, example=14),
+               {**CANDLE_DAYS, "schema": {**CANDLE_DAYS["schema"], "default": 180}})),
+    operation("otm_apr", "Options and yield", "OTM strike APR curve", "/api/analytics/otm-apr",
+              "Compare annualized gross premium (%) by strike distance (%) from the prior available daily close, not a live quote. Check sample counts and skipped prices or tenors. Reference history is capped at 1,095 days.",
+              (COIN, parameter("days", "Entry window in days (0 for all history)", {"type": "integer", "minimum": 0, "default": 365}),
+               parameter("option_type", "Option type", {"type": "string", "enum": ["call", "put", "all"], "default": "call"}),
+               parameter("dte_min", "Minimum entry DTE in days, inclusive", {"type": "number"}),
+               parameter("dte_max", "Maximum entry DTE in days, inclusive", {"type": "number"}), CHAIN)),
+    operation("volatility", "Options and yield", "Realized volatility", "/api/global/volatility",
+              "Compare 3/7/30-day realized volatility (annualized %, √365) from completed UTC daily log returns. Candle ts is Unix milliseconds. Check latest.date and point_count; close is not live spot.", (COIN, CANDLE_DAYS)),
+    operation("assets", "Protocol activity", "Asset breakdown", "/api/global/assets",
+              "Compare recorded strike volume and gross premium (USD) by symbol and chain. Separate all-time put/call totals from 24-hour and seven-day flows and open counts.", (CHAIN,)),
+    operation("asset", "Protocol activity", "Strikes by asset", "/api/global/asset/{symbol}",
+              "Compare recorded strikes, notional and premium (USD). Expiry filters the strikes, not the expiry list. The separate current price may be unavailable.",
+              (parameter("symbol", "Exact symbol from /api/global/assets", {"type": "string"}, required=True, location="path", example="WHYPE"),
+               parameter("expiry", "Expiry (UTC Unix seconds)", {"type": "integer"}), CHAIN)),
+    operation("expiries", "Protocol activity", "Expiry calendar", "/api/global/expiries",
+              "Compare past and upcoming expiry timestamps (UTC seconds) by chain, notional and gross premium (USD), yield (%) and entry tenor (days). Unsettled outcomes may be missing.", (CHAIN,)),
+    operation("put_call_ratio", "Protocol activity", "Weekly put/call ratio", "/api/global/put-call-ratio",
+              "Compare weekly put/call strike-notional ratios and put shares (%), not contract counts. No call notional means an undefined ratio; edge weeks may be partial.",
+              (parameter("days", "Trailing entry window (days)", {"type": "integer", "minimum": 1, "default": 90}), SYMBOL, CHAIN)),
+    operation("assignment_trend", "Protocol activity", "Assignment by expiry", "/api/global/assignment-trend",
+              "Report assignments as a percentage of assigned plus returned executions by expiry (UTC seconds) and chain. Unresolved trades are outside that denominator.", (CHAIN,)),
+    operation("next_expiry_positions", "Protocol activity", "Next expiry concentrations", "/api/global/next-expiry-positions",
+              "Rank symbol, chain and strike groups by recorded strike notional (USD) at the nearest future expiry (UTC seconds). Top groups are not the complete book.",
+              (parameter("limit", "Number of strike groups", {"type": "integer", "minimum": 1, "default": 5}), CHAIN)),
+    operation("market_pulse", "Protocol activity", "Market pulse", "/api/global/market-pulse",
+              "Contrast the 24-hour leader by traded notional (USD) with seven-day strikes by execution count and average tenor (days). Recorded activity is not a quote.", (CHAIN,)),
     operation("traders", "Trader intelligence", "Trader leaderboard", "/api/traders",
               "Rank the leading Rysk traders for the selected metric. Describe the recorded covered-call and cash-secured-put mix and report attribution coverage.",
               (DAYS, CHAIN, SORT, page_limit(50), PAGE,
@@ -126,6 +168,14 @@ def render_agent_docs(sample_address=""):
     return render_template("docs.html", requests=REQUESTS, api_base=public_base(), sample_address=sample_address)
 
 
+@agent_access.get("/api/agent/regime")
+def agent_regime():
+    from agent_regime import build_regime
+    response = jsonify(build_regime())
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @agent_access.get("/agents.md")
 def agent_guide():
     return Response(render_template("agents.md", requests=REQUESTS, api_base=public_base()),
@@ -137,10 +187,64 @@ def discovery():
     base = public_base()
     return Response(
         f"# Rysk Intelligence\n\n> Public, read-only analytics for on-chain option sellers, positions and executions.\n\n"
+        f"## Start here\n\n- [Agent regime]({base}/api/agent/regime) — fast bootstrap. Check section status, error and source_clocks.\n"
+        f"- [v12 Accumulator]({base}/api/accumulator/overview?scope=accumulators) — Net APR, range, capacity and Friday roll.\n"
+        f"- [Clearance gates]({base}/api/strategy/clearance) — completed-day risk checks.\n"
+        f"- [Historical OTM APR]({base}/api/analytics/otm-apr) — executed yield by strike distance.\n"
+        f"- [Realized volatility]({base}/api/global/volatility) — annualized percent.\n"
+        f"- [Seller activity]({base}/api/traders/seller-activity) — completed-day flow.\n"
+        f"- [Seller positioning changes]({base}/api/traders/positioning-changes) — verified sellers.\n"
+        f"- [Open seller book]({base}/api/traders/market-comparison?view=rysk) — exposure, not flow.\n\n"
         f"## API access\n\n- [Agent guide]({base}/agents.md) — requests, coverage and units.\n"
         f"- [OpenAPI schema]({base}/openapi.json) — GET operations and parameters.\n"
         f"- [Collection status]({base}/api/status) — index freshness and last observed trade.\n",
         mimetype="text/plain",
+    )
+
+
+def _regime_schema():
+    timestamp = {"type": ["integer", "null"], "description": "Unix seconds UTC, null when unknown"}
+    amount = {"type": ["number", "null"]}
+    text = {"type": ["string", "null"]}
+
+    def record(**fields):
+        return {"type": "object", "properties": fields, "required": list(fields)}
+
+    def section(**fields):
+        return record(status={"type": "string", "enum": ["ok", "degraded", "stale", "pending", "unavailable"]},
+                      error=text, checked_at=timestamp, **fields)
+
+    def rows(**fields):
+        return {"type": ["array", "null"], "items": record(**fields)}
+
+    asset_rows = rows(symbol={"type": "string"}, chain_id={"type": ["integer", "null"]},
+                      notional_usd=amount, premium_usd=amount, put_notional_usd=amount,
+                      call_notional_usd=amount, next_expiry=timestamp, next_expiry_notional_usd=amount,
+                      next_expiry_pct={**amount, "description": "Share of group open notional (%), null for zero total"})
+    entries = rows(asset={"type": "string"}, strategy={"type": "string"}, overall=text,
+                   as_of_date={**text, "format": "date"}, metrics={"type": "object", "description":
+                       "Completed UTC close, log returns (%) and annualized realized volatility (%)"})
+    pools = rows(underlying=text, chain_id={"type": ["integer", "null"]}, address=text, state=text,
+                 status={"type": "string"}, error=text, block_number={"type": ["integer", "null"]},
+                 deposit_cap_usdc=amount, capacity_usdc=amount, free_usdc=amount,
+                 net_apr_pct=amount, cycle_net_premium_usdc=amount, expiry=timestamp,
+                 operating_range=record(target_price=amount, effective_entry=amount, spot_price=amount,
+                                        pause_ceiling_price=amount, zone=text))
+    return record(
+        success={"type": "boolean"}, schema_version={"type": "string", "const": "1.0"},
+        generated_at={"type": "integer", "description": "Assembly time (UTC Unix seconds)"},
+        freshness=section(synced_through=timestamp, latest_trade_at=timestamp,
+                          recorded_trades={"type": ["integer", "null"]}),
+        assets=section(rows=asset_rows), clearance=section(entries=entries, by_asset={"type": "object"}),
+        accumulator=section(pools=pools, fetched_at=timestamp, roll_utc=text,
+                            active_pools={"type": ["integer", "null"]}),
+        source_clocks=record(
+            freshness=record(checked_at=timestamp, synced_through=timestamp, latest_trade_at=timestamp),
+            assets=record(checked_at=timestamp, synced_through=timestamp),
+            clearance=record(checked_at=timestamp, as_of_dates=record(HYPE=text, BTC=text)),
+            accumulator=record(checked_at=timestamp, fetched_at=timestamp),
+        ),
+        caveats={"type": "array", "items": {"type": "string"}},
     )
 
 
@@ -159,6 +263,11 @@ def openapi():
                                "description": spec["question"], "tags": [spec["group"]],
                                "parameters": spec["parameters"], "responses": responses}}
         for spec in REQUESTS
+    }
+    paths["/api/agent/regime"]["get"]["responses"] = {
+        **responses,
+        "200": {"description": "Snapshot assembled. Inspect individual statuses even on HTTP 200.",
+                "content": {"application/json": {"schema": _regime_schema()}}},
     }
     base = public_base()
     return jsonify({"openapi": "3.1.0", "info": {"title": "Rysk Intelligence", "version": "1.0",

@@ -206,6 +206,7 @@ class TestAccumulatorAnalytics(unittest.TestCase):
             now_ts=1796457600,
         )
         self.assertFalse(res["state"]["onchain_verified"])
+        self.assertFalse(res["state"]["capital_verified"])
         self.assertAlmostEqual(res["capital"]["active_tvl_usdc"], 277106.57, places=2)
         self.assertIsNone(res["active_cycle"]["otm_cushion_pct"])
         self.assertIsNone(res["capital"]["pending_deposits_usdc"])

@@ -30,7 +30,7 @@
     let mode = 'prompt';
     let activeRequest;
     const legacyProfile = query.get('task') === 'trader' && !query.has('wallet') && query.has('trader_id');
-    let selected = byId.get(legacyProfile ? 'alias' : query.get('task')) || byId.get('traders');
+    let selected = byId.get(legacyProfile ? 'alias' : query.get('task')) || byId.get('regime');
     let url = null;
     let responseText = '';
 
@@ -45,10 +45,10 @@
         label.textContent = param.name === 'days' && selected.id !== 'positioning_changes'
             ? 'Activity window' : param.description;
         let input;
-        if (schema.enum || param.name === 'days') {
+        if (schema.enum || schema.type === 'boolean' || (param.name === 'days' && schema.maximum != null)) {
             input = document.createElement('select');
             if (optionalNames[param.name]) input.add(option('', optionalNames[param.name]));
-            const choices = schema.enum || [0, 7, 30, 90, 365];
+            const choices = schema.enum || (schema.type === 'boolean' ? [false, true] : [0, 7, 30, 90, 365]);
             if (!schema.enum && initial && /^\d+$/.test(initial) && Number(initial) <= schema.maximum
                     && !choices.includes(Number(initial))) choices.push(Number(initial));
             choices.forEach(value => {
@@ -68,7 +68,7 @@
             if (schema.pattern) input.pattern = schema.pattern;
             if (schema.maxLength != null) input.maxLength = schema.maxLength;
             if (['address', 'wallet'].includes(param.name)) input.placeholder = '0x…';
-            if (param.name === 'symbol') input.placeholder = selected.id === 'positioning_changes' ? 'Largest mover' : 'All assets';
+            if (param.name === 'symbol' && !param.required) input.placeholder = selected.id === 'positioning_changes' ? 'Largest mover' : 'All assets';
             if (param.name === 'trader_id') input.placeholder = '64-character trader ID';
         }
         if (param.required || ['symbol', 'from_ts', 'to_ts', 'q'].includes(param.name)) label.classList.add('wide');
@@ -85,7 +85,7 @@
         summary.textContent = 'More filters';
         more.append(summary);
         selected.parameters.forEach(param => {
-            const defaultValue = param.example ?? (param.name === 'address' ? catalog.sampleAddress : '');
+            const defaultValue = param.example ?? param.schema.default ?? (param.name === 'address' ? catalog.sampleAddress : '');
             const supplied = initialQuery?.get(param.name) ?? stored.get(selected.id + ':' + param.name);
             const raw = String(supplied ?? defaultValue);
             const chainIds = {ethereum: '1', hyperevm: '999', all: ''};
