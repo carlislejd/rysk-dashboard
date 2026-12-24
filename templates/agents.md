@@ -2,6 +2,19 @@
 
 Use public HTTP GET requests to read on-chain option activity on Ethereum and HyperEVM. You can run requests directly without an account, API key, signing operation or local installation.
 
+## Start with the regime snapshot
+
+```sh
+curl -fsS --max-time 5 '{{ api_base }}/api/agent/regime'
+```
+
+Use this fast bootstrap for options and yield research. `success` means the snapshot was assembled. Check each section’s `status`, `error` and `source_clocks` separately. Times are Unix seconds UTC unless labeled otherwise. `generated_at` is not a market observation. A cold cache may return `pending`; retry after a few seconds. Treat degraded or stale observations as historical and nulls as unknown, never zero.
+
+- **Open risk.** Check `freshness.synced_through` against `latest_trade_at`. `assets.rows` groups recorded, unexpired and unsettled trades by symbol and chain. `next_expiry_pct` is that group’s nearest expiry notional divided by its total open strike notional, in percent. Premium is gross USD, not profit. Use `/api/global/assets` for historical flow and `/api/global/expiries` for the calendar.
+- **Yield.** [Rysk v12 Accumulator]({{ api_base }}/api/accumulator/overview?scope=accumulators) reports `active_cycle.weighted_net_apr` (Net APR %, after premium fees, excluding exercise P&L) and `net_premium_usdc` for matching cycle fills. Compare `operating_range.target_price`, `effective_entry` (target less net premium per unit), `zone` and modeled `pause_ceiling_price` in USD. Free USDC (`capital.idle_usdc`) is unsold collateral, not deposit capacity. Subtract active TVL and pending deposits from the verified deposit cap for headroom. Pending deposits are separate until the Friday 08:00 UTC roll. Check `stale`, `fetched_at` and `state.onchain_verified`.
+- **Risk gates.** [Clearance]({{ api_base }}/api/strategy/clearance?assets=HYPE,BTC&strategy=cc&target_dte=14) adds a target-tenor check omitted from the snapshot. Use `csp` for puts. BTC thresholds are provisional. [Realized volatility]({{ api_base }}/api/global/volatility?asset=HYPE&days=30) uses completed UTC closes, daily log moves and annualized 3/7/30-day volatility (%). `ts` is in milliseconds. The close is not a live quote.
+- **Yield by strike.** [OTM APR curve]({{ api_base }}/api/analytics/otm-apr?asset=HYPE&option_type=put&dte_min=7&dte_max=21) uses the prior available daily close, not execution-time spot. Compare sample sizes and skipped observations before citing historical gross APR (%). No endpoint offers an executable quote.
+
 ## Start with a trader question
 
 ```sh

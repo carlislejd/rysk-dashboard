@@ -47,6 +47,45 @@ class TestAgentAccess(unittest.TestCase):
         self.assertIn('https://rysk.example/api/traders?days=0', guide.get_data(as_text=True))
         self.assertEqual(schema['servers'], [{'url': 'https://rysk.example'}])
 
+    def test_intelligence_catalog(self):
+        schema = self.client.get('/openapi.json').get_json()
+        self.assertEqual(schema['openapi'], '3.1.0')
+        guide = self.client.get('/agents.md').get_data(as_text=True)
+        index = self.client.get('/llms.txt').get_data(as_text=True)
+        docs = self.client.get('/docs').get_data(as_text=True)
+        expected = {
+            'agent/regime': '', 'accumulator/overview': 'scope refresh',
+            'strategy/clearance': 'assets strategy target_dte days',
+            'analytics/otm-apr': 'asset days option_type dte_min dte_max chain_id',
+            'global/volatility': 'asset days', 'global/assets': 'chain_id',
+            'global/asset/{symbol}': 'symbol expiry chain_id', 'global/expiries': 'chain_id',
+            'global/put-call-ratio': 'days symbol chain_id', 'global/assignment-trend': 'chain_id',
+            'global/next-expiry-positions': 'limit chain_id', 'global/market-pulse': 'chain_id',
+        }
+        for suffix, params in expected.items():
+            path = '/api/' + suffix
+            operation = schema['paths'][path]['get']
+            self.assertEqual({p['name'] for p in operation['parameters']}, set(params.split()))
+            self.assertIn(path, guide)
+            self.assertIn(path, docs)
+        def param(suffix, name):
+            return next(p for p in schema['paths']['/api/' + suffix]['get']['parameters'] if p['name'] == name)
+        self.assertEqual(param('global/asset/{symbol}', 'symbol')['in'], 'path')
+        self.assertEqual(param('strategy/clearance', 'days')['schema']['default'], 180)
+        self.assertEqual(param('global/put-call-ratio', 'days')['schema']['default'], 90)
+        self.assertEqual(param('global/next-expiry-positions', 'limit')['schema']['default'], 5)
+        self.assertEqual(set(param('analytics/otm-apr', 'option_type')['schema']['enum']), {'all', 'put', 'call'})
+        for text in (index, guide):
+            self.assertLess(text.index('/api/agent/regime'), text.index('/api/strategy/clearance'))
+            for path in ('accumulator/overview?scope=accumulators', 'analytics/otm-apr', 'global/volatility',
+                         'traders/seller-activity', 'traders/market-comparison', 'traders/positioning-changes'):
+                self.assertIn('/api/' + path, text)
+            self.assertNotIn('/api/admin', text)
+        regime = schema['paths']['/api/agent/regime']['get']['responses']['200']['content']['application/json']['schema']
+        for field in ('generated_at', 'schema_version', 'freshness', 'assets', 'clearance', 'accumulator', 'source_clocks', 'caveats'):
+            self.assertIn(field, regime['required'])
+            self.assertIn(field, regime['properties'])
+
     def test_docs_only_prefill_an_explicit_demo_wallet(self):
         default_wallet, demo_wallet = '0x' + 'ab' * 20, '0x' + 'cd' * 20
         with patch.object(app, 'ACCOUNT_ADDRESS', default_wallet), patch.dict(os.environ, {'DOCS_SAMPLE_ADDRESS': demo_wallet}):

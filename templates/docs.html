@@ -23,7 +23,7 @@
                 <div id="docs-start">
                     <div class="page-eyebrow"><span></span> PUBLIC API</div>
                     <h1>Connect your <em>agent.</em></h1>
-                    <p class="page-description">Give your agent a question and the data to answer it. Every request is read-only and works without an API key.</p>
+                    <p class="page-description">Start with the <a href="/api/agent/regime">regime snapshot</a> for open exposure, risk gates and Accumulator yield. Every request is read-only and works without an API key.</p>
                 </div>
                 <a class="agent-text-link" href="/agents.md">Read the agent guide</a>
             </div>
@@ -37,7 +37,7 @@
                     {% for group in requests|groupby('group') %}
                         <optgroup label="{{ group.grouper }}">
                         {% for spec in group.list %}
-                            <option value="{{ spec.id }}" {% if spec.id == 'traders' %}selected{% endif %}>{{ spec.title }}</option>
+                            <option value="{{ spec.id }}" {% if spec.id == 'regime' %}selected{% endif %}>{{ spec.title }}</option>
                         {% endfor %}
                         </optgroup>
                     {% endfor %}
@@ -55,7 +55,7 @@
                 </div>
                 <h2 id="agent-method-heading">Paste into your agent</h2>
                 <p id="agent-method-hint" class="agent-hint">Use an agent that can fetch URLs or run HTTP requests.</p>
-                <pre id="agent-snippet" class="agent-snippet" tabindex="0" aria-labelledby="agent-method-heading">Read {{ api_base }}/agents.md and use its public API to summarize recorded trader positioning.</pre>
+                <pre id="agent-snippet" class="agent-snippet" tabindex="0" aria-labelledby="agent-method-heading">Read {{ api_base }}/agents.md and check {{ api_base }}/api/agent/regime for open exposure, risk gates and yield.</pre>
                 <div class="agent-actions">
                     <button id="agent-copy" class="agent-button agent-primary" type="button">Copy prompt</button>
                     <button id="agent-test" class="agent-button agent-secondary" type="button">Test request</button>
@@ -72,7 +72,7 @@
                     <a id="agent-open" class="agent-text-link" target="_blank" rel="noopener noreferrer" hidden>Open JSON</a>
                 </div>
             </div>
-            <div class="agent-route"><span>GET</span><code id="agent-path">/api/traders</code></div>
+            <div class="agent-route"><span>GET</span><code id="agent-path">/api/agent/regime</code></div>
             <p id="agent-response-status" class="agent-hint" aria-live="polite">Test the request to see its HTTP status and JSON response.</p>
             <pre id="agent-output" class="agent-json" aria-label="Response JSON" tabindex="0" hidden></pre>
         </section>
