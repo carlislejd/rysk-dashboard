@@ -76,9 +76,11 @@ def compute_rolling_volatility(candles: Iterable[Dict[str, Any]], windows=(3, 7,
 
 
 def fetch_asset_daily_candles(asset: str = "HYPE", days: int = 365) -> List[Dict[str, Any]]:
-    """Fetch daily candles from Hyperliquid."""
+    """Fetch completed UTC daily candles, never the in-progress day."""
     coin = (asset or "HYPE").upper()
     now_ms = int(time.time() * 1000)
+    day_ms = SECONDS_PER_DAY * 1000
+    closed_before_ms = now_ms - now_ms % day_ms
     start_ms = now_ms - int((days + 35) * SECONDS_PER_DAY * 1000)
     response = requests.post(
         HL_INFO_URL,
@@ -88,14 +90,16 @@ def fetch_asset_daily_candles(asset: str = "HYPE", days: int = 365) -> List[Dict
                 "coin": coin,
                 "interval": "1d",
                 "startTime": start_ms,
-                "endTime": now_ms,
+                "endTime": closed_before_ms - 1,
             },
         },
         timeout=10,
     )
     response.raise_for_status()
     data = response.json()
-    return data if isinstance(data, list) else []
+    # Defend against an inclusive or ignored API boundary as well as limiting
+    # the request. Daily-return gates require a complete 24-hour observation.
+    return [c for c in data if int(c["t"]) + day_ms <= closed_before_ms] if isinstance(data, list) else []
 
 
 def fetch_hype_daily_candles(days: int = 365) -> List[Dict[str, Any]]:
